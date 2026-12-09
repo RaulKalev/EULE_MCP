@@ -185,8 +185,8 @@ public sealed class SheetRevisionChange
 }
 
 /// <summary>
-/// Plans the additional-revision list of a sheet. Revit locks an issued revision, so adding it to or taking it off a sheet
-/// is refused with the way out (un-issue it with revit_edit_revisions first). A revision a cloud brings stays on the sheet
+/// Plans the additional-revision list of a sheet. An issued revision is kept frozen, as the Revit UI does, so adding it
+/// to or taking it off a sheet is refused with the way out (un-issue it with revit_edit_revisions first). A revision a cloud brings stays on the sheet
 /// even when it is removed from the list; that is said, not refused. Pure.
 /// </summary>
 public static class SheetRevisionPlanner
@@ -218,8 +218,9 @@ public static class SheetRevisionPlanner
         foreach (var id in change.Added.Concat(change.Removed))
             if (all.TryGetValue(id, out var revision) && revision.Issued)
                 change.Problems.Add(
-                    $"Sheet {sheet.SheetNumber}: revision {revision.Label} is issued, so Revit does not let it be " +
-                    $"{(change.Added.Contains(id) ? "added to" : "taken off")} a sheet. Un-issue it first (revit_edit_revisions issued=false).");
+                    $"Sheet {sheet.SheetNumber}: revision {revision.Label} is issued, and issued revisions are kept frozen " +
+                    $"(as in the Revit UI), so it is not {(change.Added.Contains(id) ? "added to" : "taken off")} a sheet. " +
+                    "Un-issue it first with revit_edit_revisions issued=false.");
 
         foreach (var id in change.Removed.Where(sheet.FromClouds.Contains))
             change.Notes.Add($"Sheet {sheet.SheetNumber}: revision {Label(id, all)} stays on the sheet, because a revision cloud on the sheet or one of its views shows it.");

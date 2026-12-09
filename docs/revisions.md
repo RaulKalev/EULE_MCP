@@ -69,8 +69,9 @@ Delete clouds with `revit_delete target=elements`.
   empty list clears them). `allSheets: true` targets every sheet.
 - A revision a cloud brings stays on the sheet whatever this list says: the preview notes it. Delete or move the cloud
   to take it off.
-- Revit locks an issued revision, so adding it to or taking it off a sheet is refused: reopen it first with
-  `revit_edit_revisions issued=false`.
+- An issued revision is kept frozen, as in the Revit UI, so adding it to or taking it off a sheet is refused: reopen
+  it first with `revit_edit_revisions issued=false`. The API itself does not document this restriction (it is the
+  connector's choice).
 
 ## Editing and issuing
 
@@ -119,7 +120,7 @@ Use a project with a few sheets that have plan views placed, and run each previe
    added: the description changes and it stays issued. Then `issued: false` reopens it.
 8. With the revision issued: `revit_create_revision_clouds revision="MCP test A"` and `revit_set_sheet_revisions`
    adding it are refused by the preview and the write. Check in Revit's Sheet Issues/Revisions and Revisions on Sheet
-   dialogs that an issued revision cannot be ticked or unticked there either; if Revit allows it, the refusal in
-   `SheetRevisionPlanner` can be relaxed.
+   dialogs that an issued revision cannot be ticked or unticked there either. The refusal is the connector's choice
+   (the API documents no restriction); relax it in `SheetRevisionPlanner` only if that is wanted.
 9. `visibility: "TagVisible"` hides the clouds of that revision but keeps their tags; `numberingSequenceId` moves it to
    another sequence and renumbers.
