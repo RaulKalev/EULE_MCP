@@ -32,7 +32,9 @@ is not a circuit is rejected.
 
 Both tools classify as *modifying* for `revit_plan_submit` (circuits and wires are incidental categories there). A
 circuit Revit deletes after `allowCircuitDeletion=true` is a deletion: take a checkpoint first
-(`revit_checkpoint_create`) if the user may want to review it.
+(`revit_checkpoint_create`) if the user may want to review it. Under an approved plan any deletion breaks the envelope,
+so `allowCircuitDeletion=true` is always rolled back there with `plan_envelope_violated`: call it outside the plan, with
+its own approval, and do not retry it inside one.
 
 The planning logic (`RevitMCP.Addin/Electrical/CircuitRemovalPlanner.cs`) is pure and unit tested in
 `CircuitRemovalTests`; the Revit calls (`ElectricalSystem.RemoveFromCircuit`, `ElectricalSystem.DisconnectPanel`) are

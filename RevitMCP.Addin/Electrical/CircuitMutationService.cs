@@ -408,8 +408,10 @@ public static class CircuitMutationService
                 }
             }
 
+            // Revit may drop an emptied circuit only on regeneration; regenerate before checking which are gone.
+            if (circuitNames.Count > 0) doc.Regenerate();
             foreach (var (circuitId, name) in circuitNames)
-                if (doc.GetElement(new ElementId(circuitId)) == null)
+                if (doc.GetElement(new ElementId(circuitId)) is null or { IsValidObject: false })
                 {
                     deleted.Add(circuitId);
                     warnings.Add($"Circuit '{name}' (id {circuitId}) had no elements left and was removed by Revit.");
@@ -456,11 +458,14 @@ public static class CircuitMutationService
                 {
                     sub.Start();
                     circuit.DisconnectPanel();
-                    sub.Commit();
                     if (CircuitDtoBuilder.TryGetPanel(circuit) != null)
+                    {
+                        sub.RollBack();
                         rejected.Add((id, "Revit kept the panel after DisconnectPanel."));
-                    else
-                        disconnected.Add((id, oldPanel, oldNumber));
+                        continue;
+                    }
+                    sub.Commit();
+                    disconnected.Add((id, oldPanel, oldNumber));
                 }
                 catch (Exception ex)
                 {
