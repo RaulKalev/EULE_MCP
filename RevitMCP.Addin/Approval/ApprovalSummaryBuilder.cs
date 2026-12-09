@@ -495,11 +495,19 @@ public static class ApprovalSummaryBuilder
             ? "the current selection"
             : $"{copy.ElementIds.Count} element{(copy.ElementIds.Count == 1 ? "" : "s")}";
 
+        var where = copy.TargetViewId > 0 ? $" into view {copy.TargetViewId}" : string.Empty;
+
+        if (copy.Translations.Count > 0)
+        {
+            var copies = copy.UseSelection ? "" : $" ({copy.ElementIds.Count * copy.Translations.Count} copies)";
+            return $"Copy {what}{where} to {copy.Translations.Count} places{copies}, one copy per translation, in one transaction." +
+                   $" {(copy.Atomic ? "Atomic: any refusal undoes every copy." : "Non-atomic: element by element, keeping what succeeds.")}" +
+                   " The originals are not changed.";
+        }
+
         var by = copy.HasViewDelta
             ? $"right {copy.DeltaRightMm ?? 0:0.###} mm, up {copy.DeltaUpMm ?? 0:0.###} mm along the view's axes"
             : $"X {copy.DeltaXMm ?? 0:0.###}, Y {copy.DeltaYMm ?? 0:0.###}, Z {copy.DeltaZMm ?? 0:0.###} mm";
-
-        var where = copy.TargetViewId > 0 ? $" into view {copy.TargetViewId}" : string.Empty;
 
         return $"Copy {what}{where}, shifted by {by}." +
                $" {(copy.Atomic ? "Atomic: any refusal undoes the whole copy." : "Non-atomic: element by element, keeping what succeeds.")}" +

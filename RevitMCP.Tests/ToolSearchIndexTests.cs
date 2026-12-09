@@ -58,6 +58,10 @@ public class ToolSearchIndexTests
     [InlineData("open own local copy of central", "revit_open_document")]
     [InlineData("element ownership", "revit_get_ownership")]
     [InlineData("list worksets", "revit_list_worksets")]
+    // #179: the add-in calls it revit_delete_elements; the connector exposes revit_delete target=elements.
+    [InlineData("delete elements", "revit_delete")]
+    [InlineData("kustuta elemendid", "revit_delete")]
+    [InlineData("revit delete elements", "revit_delete")]
     public void IntentFindsTheTool_InTheTopThree(string query, string expected) =>
         Assert.Contains(expected, Top(query));
 

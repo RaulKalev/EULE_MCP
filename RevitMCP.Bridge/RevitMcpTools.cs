@@ -2068,6 +2068,9 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
 
     // ── Copying Elements ──────────────────────────────────────────────────────
 
+    private const string CopyTranslationsDescription =
+        "Several copies in one call: JSON array, one entry per copy, [{deltaXmm, deltaYmm, deltaZmm} | {deltaRightMm, deltaUpMm}, ...] (at most 500 entries and 5000 copies). Every element is copied once per entry, all in one transaction and one undo; the result lists the copy ids per translation. Do not combine with the single deltaXmm/.../deltaUpMm arguments.";
+
     private const string CopyElementsScope =
         "Works for every element Revit can copy — family instances, Detail Items, detail and model lines, text notes, tags, dimensions, walls, pipes and other curve-based elements, hosted and face-based instances — with no category whitelist and no LocationPoint requirement. A group instance id copies the whole group. Views, sheets and family types are not copied here: use revit_duplicate.";
 
@@ -2081,6 +2084,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description("Translation along model Z, in mm.")] double? deltaZmm = null,
         [Description("Translation along the view's right direction, in mm. View-specific elements use their owner view (or targetViewId); model elements need sourceViewId. Do not mix with deltaX/Y/Zmm.")] double? deltaRightMm = null,
         [Description("Translation along the view's up direction, in mm.")] double? deltaUpMm = null,
+        [Description(CopyTranslationsDescription)] string? translations = null,
         [Description("Destination view. Copies view-specific elements into another plan, section, elevation or drafting view; 0 = stay in the owner view / in the model.")] long targetViewId = 0,
         [Description("The view model elements are copied from when targetViewId is given, and the view whose axes deltaRightMm/deltaUpMm follow for model elements.")] long sourceViewId = 0,
         [Description("true (default): each set is copied together and any refusal undoes everything. false: element by element, keeping what succeeds.")] bool atomic = true,
@@ -2088,10 +2092,10 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default) =>
         SendCopyElements("revit_preview_copy_elements", elementIds, useSelection, deltaXmm, deltaYmm, deltaZmm,
-            deltaRightMm, deltaUpMm, targetViewId, sourceViewId, atomic, dryRun, document, cancellationToken);
+            deltaRightMm, deltaUpMm, translations, targetViewId, sourceViewId, atomic, dryRun, document, cancellationToken);
 
     [McpServerTool(Name = "revit_copy_elements"),
-     Description("Copies elements by a translation in mm. Requires approval. " + CopyElementsScope + " Translation: deltaXmm/Ymm/Zmm along the model axes, or deltaRightMm/deltaUpMm along a view's right/up. View-specific elements are copied within their owner view, or into targetViewId (both views must be plans, sections, elevations or drafting views; the translation must lie in the destination view's plane). Model elements are copied in the model with rehosting, or into targetViewId's level when sourceViewId is given. Originals are untouched. Returns source-to-copy id pairs, every new element id including dependents, and a result per element. atomic=true (default) copies each set together and undoes everything on any refusal; atomic=false copies element by element. One transaction, one Revit undo. Run revit_preview_copy_elements first.")]
+     Description("Copies elements by a translation in mm. Requires approval. " + CopyElementsScope + " Translation: deltaXmm/Ymm/Zmm along the model axes, or deltaRightMm/deltaUpMm along a view's right/up. View-specific elements are copied within their owner view, or into targetViewId (both views must be plans, sections, elevations or drafting views; the translation must lie in the destination view's plane). Model elements are copied in the model with rehosting, or into targetViewId's level when sourceViewId is given. Originals are untouched. Returns source-to-copy id pairs, every new element id including dependents, and a result per element. translations=[{deltaXmm, deltaYmm}, ...] makes one copy per entry in the same call (results per translation). atomic=true (default) copies each set together and undoes everything on any refusal; atomic=false copies element by element. One transaction, one Revit undo. Run revit_preview_copy_elements first.")]
     public Task<string> CopyElements(
         [Description("Elements to copy. Leave empty with useSelection=true.")] long[]? elementIds = null,
         [Description("Copy the current Revit selection instead of elementIds.")] bool useSelection = false,
@@ -2100,20 +2104,23 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description("Translation along model Z, in mm.")] double? deltaZmm = null,
         [Description("Translation along the view's right direction, in mm. View-specific elements use their owner view (or targetViewId); model elements need sourceViewId. Do not mix with deltaX/Y/Zmm.")] double? deltaRightMm = null,
         [Description("Translation along the view's up direction, in mm.")] double? deltaUpMm = null,
+        [Description(CopyTranslationsDescription)] string? translations = null,
         [Description("Destination view. Copies view-specific elements into another plan, section, elevation or drafting view; 0 = stay in the owner view / in the model.")] long targetViewId = 0,
         [Description("The view model elements are copied from when targetViewId is given, and the view whose axes deltaRightMm/deltaUpMm follow for model elements.")] long sourceViewId = 0,
         [Description("true (default): each set is copied together and any refusal undoes everything. false: element by element, keeping what succeeds.")] bool atomic = true,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default) =>
         SendCopyElements("revit_copy_elements", elementIds, useSelection, deltaXmm, deltaYmm, deltaZmm,
-            deltaRightMm, deltaUpMm, targetViewId, sourceViewId, atomic, null, document, cancellationToken);
+            deltaRightMm, deltaUpMm, translations, targetViewId, sourceViewId, atomic, null, document, cancellationToken);
 
     private async Task<string> SendCopyElements(
         string toolName, long[]? elementIds, bool useSelection, double? deltaXmm, double? deltaYmm, double? deltaZmm,
-        double? deltaRightMm, double? deltaUpMm, long targetViewId, long sourceViewId, bool atomic, bool? dryRun,
+        double? deltaRightMm, double? deltaUpMm, string? translations, long targetViewId, long sourceViewId, bool atomic, bool? dryRun,
         string? document,
         CancellationToken cancellationToken)
     {
+        if (!TryParseJsonArray(translations, "translations", out var parsedTranslations, out var translationsError))
+            return FormatBridgeError(translationsError!);
         var args = new Dictionary<string, object?>
         {
             ["elementIds"] = elementIds ?? [],
@@ -2129,6 +2136,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         if (deltaZmm.HasValue) args["deltaZmm"] = deltaZmm.Value;
         if (deltaRightMm.HasValue) args["deltaRightMm"] = deltaRightMm.Value;
         if (deltaUpMm.HasValue) args["deltaUpMm"] = deltaUpMm.Value;
+        if (!string.IsNullOrWhiteSpace(translations)) args["translations"] = parsedTranslations;
         if (dryRun.HasValue) args["dryRun"] = dryRun.Value;
 
         args["document"] = document ?? string.Empty;
@@ -2837,10 +2845,10 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_set_line_geometry"),
-     Description("Sets the start and end points of existing straight detail and model lines in place: element ids, tags and dimensions stay, so resizing needs no delete and redraw. A missing z keeps the point on the line's own sketch plane. Optional lineStyle name for all of them. Points off the line's plane, arcs, pinned lines and missing ids are skipped per line with the reason. Requires approval (Direct Edit allowed). One transaction, one undo.")]
+     Description("Changes existing detail and model lines, arcs, circles and ellipses in place: element ids, tags and dimensions stay, so resizing or moving needs no delete and redraw. Per entry: x1, y1, x2, y2 set a straight line's endpoints (a missing z keeps the point on its sketch plane); deltaXmm/deltaYmm/deltaZmm move any curve, arcs and ellipses included, without dragging joined neighbours (use it where revit_move_elements stops at joined lines); center, radius, startAngleDeg, endAngleDeg reshape an arc or circle and center, radiusX, radiusY, rotationDeg, startAngleDeg, endAngleDeg an ellipse, keeping whatever is left out; an entry with only elementId changes just the line style. Each result has the curve's geometry before and after (centre, radii, angles), so a first call that only sets lineStyle also reads them. Points off the plane, pinned curves and missing ids are skipped per entry with the reason. Requires approval (Direct Edit allowed). One transaction, one undo.")]
     public async Task<string> SetLineGeometry(
-        [Description("JSON array in mm: [{elementId, x1, y1, x2, y2, z1?, z2?}]")] string lines,
-        [Description("Line style name to apply to all of them. Omit to keep each line's style.")] string? lineStyle = null,
+        [Description("JSON array in mm, one entry per curve: {elementId, x1, y1, x2, y2, z1?, z2?} (straight line) | {elementId, deltaXmm, deltaYmm, deltaZmm?} (move any curve) | {elementId, center?:{x,y,z?}, radius?, startAngleDeg?, endAngleDeg?} (arc/circle) | {elementId, center?, radiusX?, radiusY?, rotationDeg?, startAngleDeg?, endAngleDeg?} (ellipse; start/end are parameter angles from its own x axis) | {elementId} (style only). Angles are degrees counter-clockwise from the sketch plane's x axis. Optional lineStyle per entry.")] string lines,
+        [Description("Line style name to apply to all of them (an entry's own lineStyle wins). Omit to keep each curve's style.")] string? lineStyle = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {

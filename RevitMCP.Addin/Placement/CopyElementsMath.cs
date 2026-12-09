@@ -73,6 +73,27 @@ public sealed class CopyRequest
 
     public bool Atomic { get; init; } = true;
 
+    /// <summary>
+    /// Several translations in one call (#179): every element is copied once per entry, all in one transaction.
+    /// Empty for the single translation given by the delta properties.
+    /// </summary>
+    public List<CopyTranslation> Translations { get; init; } = new();
+
+    /// <summary>The same request with one translation's deltas in place of the top-level ones.</summary>
+    public CopyRequest WithTranslation(CopyTranslation t) => new()
+    {
+        ElementIds = ElementIds,
+        UseSelection = UseSelection,
+        DeltaXMm = t.DeltaXMm,
+        DeltaYMm = t.DeltaYMm,
+        DeltaZMm = t.DeltaZMm,
+        DeltaRightMm = t.DeltaRightMm,
+        DeltaUpMm = t.DeltaUpMm,
+        TargetViewId = TargetViewId,
+        SourceViewId = SourceViewId,
+        Atomic = Atomic
+    };
+
     public bool HasModelDelta => DeltaXMm.HasValue || DeltaYMm.HasValue || DeltaZMm.HasValue;
     public bool HasViewDelta => DeltaRightMm.HasValue || DeltaUpMm.HasValue;
 
@@ -85,6 +106,16 @@ public sealed class CopyRequest
         DeltaRightMm = DeltaRightMm,
         DeltaUpMm = DeltaUpMm
     };
+}
+
+/// <summary>One entry of <c>translations</c>: a displacement in model axes or in a view's right and up, in mm.</summary>
+public sealed class CopyTranslation
+{
+    public double? DeltaXMm { get; init; }
+    public double? DeltaYMm { get; init; }
+    public double? DeltaZMm { get; init; }
+    public double? DeltaRightMm { get; init; }
+    public double? DeltaUpMm { get; init; }
 }
 
 /// <summary>What is known about one element before or after a copy, free of Revit types.</summary>
@@ -148,6 +179,12 @@ public static class CopyElementsMath
     /// <summary>How close a copy must be to "source + translation" to be paired by position.</summary>
     public const double PositionMatchToleranceMm = 1.0;
 
+    /// <summary>Most entries in <c>translations</c>.</summary>
+    public const int MaxTranslations = 500;
+
+    /// <summary>Most copies (elements times translations) one call makes.</summary>
+    public const int MaxCopies = 5000;
+
     /// <summary>
     /// Reads the request. Returns null with <paramref name="error"/> set when it cannot be acted on.
     /// </summary>
@@ -185,7 +222,14 @@ public static class CopyElementsMath
         if (duplicate != null)
         {
             error = $"Element {duplicate.Key} appears {duplicate.Count()} times in elementIds. List each element once — " +
-                    "to make several copies, call the tool once per copy.";
+                    "to make several copies, pass translations: [{deltaXmm, deltaYmm}, ...], one entry per copy.";
+            return null;
+        }
+
+        var translations = ReadTranslations(arguments, out var translationError);
+        if (translations == null)
+        {
+            error = translationError;
             return null;
         }
 
@@ -200,8 +244,27 @@ public static class CopyElementsMath
             DeltaUpMm = ReadDouble(arguments, "deltaUpMm"),
             TargetViewId = ReadLong(arguments, "targetViewId"),
             SourceViewId = ReadLong(arguments, "sourceViewId"),
-            Atomic = ReadBool(arguments, "atomic", true)
+            Atomic = ReadBool(arguments, "atomic", true),
+            Translations = translations
         };
+
+        if (translations.Count > 0)
+        {
+            if (request.HasModelDelta || request.HasViewDelta)
+            {
+                error = "Give the displacement either as translations (one entry per copy) or as deltaXmm/deltaYmm/deltaZmm " +
+                        "or deltaRightMm/deltaUpMm (one copy), not both.";
+                return null;
+            }
+            var perCopy = useSelection ? 1 : Math.Max(1, ids.Count);
+            if ((long)perCopy * translations.Count > MaxCopies)
+            {
+                error = $"{ids.Count} element(s) times {translations.Count} translation(s) is {(long)perCopy * translations.Count} copies; " +
+                        $"the limit is {MaxCopies} per call. Split the translations over several calls.";
+                return null;
+            }
+            return request;
+        }
 
         if (request.HasModelDelta && request.HasViewDelta)
         {
@@ -280,6 +343,93 @@ public static class CopyElementsMath
     public static bool ShouldRollBack(bool atomic, int failureCount) => MoveElementsMath.ShouldRollBack(atomic, failureCount);
 
     // ── Argument reading ─────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>translations</c>: [{deltaXmm, deltaYmm, deltaZmm} | {deltaRightMm, deltaUpMm}, ...]. An empty list when absent;
+    /// null with the reason when it cannot be read.
+    /// </summary>
+    private static List<CopyTranslation>? ReadTranslations(Dictionary<string, object?> arguments, out string? error)
+    {
+        error = null;
+        if (!arguments.TryGetValue("translations", out var raw) || raw == null ||
+            raw is JValue { Type: JTokenType.Null } || raw is string { Length: 0 })
+            return new List<CopyTranslation>();
+
+        JArray? array;
+        try
+        {
+            array = raw switch
+            {
+                JArray existing => existing,
+                string text => JToken.Parse(text) as JArray,
+                _ => JArray.FromObject(raw)
+            };
+        }
+        catch
+        {
+            array = null;
+        }
+        if (array == null)
+        {
+            error = "'translations' must be a JSON array of {deltaXmm, deltaYmm, deltaZmm} or {deltaRightMm, deltaUpMm} objects.";
+            return null;
+        }
+        if (array.Count > MaxTranslations)
+        {
+            error = $"'translations' has {array.Count} entries; the limit is {MaxTranslations} per call.";
+            return null;
+        }
+
+        var result = new List<CopyTranslation>(array.Count);
+        for (var i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JObject entry)
+            {
+                error = $"translations[{i}] must be an object such as {{\"deltaXmm\": 500, \"deltaYmm\": 0}}.";
+                return null;
+            }
+            var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var property in entry.Properties()) values[property.Name] = property.Value;
+            var unknown = entry.Properties().Select(p => p.Name)
+                .Where(n => n is not ("deltaXmm" or "deltaYmm" or "deltaZmm" or "deltaRightMm" or "deltaUpMm"))
+                .ToList();
+            if (unknown.Count > 0)
+            {
+                error = $"translations[{i}] has unknown key(s) {string.Join(", ", unknown)}. Use deltaXmm/deltaYmm/deltaZmm or deltaRightMm/deltaUpMm.";
+                return null;
+            }
+            foreach (var key in values.Keys)
+            {
+                if (ReadDouble(values, key) == null)
+                {
+                    error = $"translations[{i}].{key} must be a finite number.";
+                    return null;
+                }
+            }
+            var t = new CopyTranslation
+            {
+                DeltaXMm = ReadDouble(values, "deltaXmm"),
+                DeltaYMm = ReadDouble(values, "deltaYmm"),
+                DeltaZMm = ReadDouble(values, "deltaZmm"),
+                DeltaRightMm = ReadDouble(values, "deltaRightMm"),
+                DeltaUpMm = ReadDouble(values, "deltaUpMm")
+            };
+            var model = t.DeltaXMm.HasValue || t.DeltaYMm.HasValue || t.DeltaZMm.HasValue;
+            var view = t.DeltaRightMm.HasValue || t.DeltaUpMm.HasValue;
+            if (model && view)
+            {
+                error = $"translations[{i}] mixes model axes (deltaXmm/deltaYmm/deltaZmm) with view axes (deltaRightMm/deltaUpMm). Use one set per entry.";
+                return null;
+            }
+            if (!model && !view)
+            {
+                error = $"translations[{i}] has no displacement. Give deltaXmm/deltaYmm/deltaZmm or deltaRightMm/deltaUpMm.";
+                return null;
+            }
+            result.Add(t);
+        }
+        return result;
+    }
 
     private static List<long>? ReadIds(object? raw)
     {

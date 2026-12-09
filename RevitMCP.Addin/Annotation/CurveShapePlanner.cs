@@ -27,16 +27,22 @@ public readonly struct CurvePoint
     public CurvePoint Unit() { var l = Length; return l < 1e-12 ? this : this * (1 / l); }
 }
 
-/// <summary>One native Revit curve to create: a line, an arc (by start, mid, end) or a full circle.</summary>
+/// <summary>One native Revit curve to create: a line, an arc (by start, mid, end), a full circle or an ellipse (whole or part).</summary>
 public sealed class PlannedCurve
 {
-    /// <summary>"line", "arc" or "circle".</summary>
+    /// <summary>"line", "arc", "circle" or "ellipse".</summary>
     public string Kind { get; set; } = "line";
     public CurvePoint Start { get; set; }
     public CurvePoint Mid { get; set; }
     public CurvePoint End { get; set; }
     public CurvePoint Center { get; set; }
+    /// <summary>The radius of an arc or circle; an ellipse's radius along <see cref="XAxis"/>.</summary>
     public double Radius { get; set; }
+    /// <summary>An ellipse's radius along <see cref="YAxis"/>; 0 for every other kind.</summary>
+    public double RadiusY { get; set; }
+    /// <summary>An ellipse's parameter range in radians (start below end): point = center + Radius cos t XAxis + RadiusY sin t YAxis.</summary>
+    public double StartParam { get; set; }
+    public double EndParam { get; set; }
     /// <summary>The circle's axes in its plane (model curves, 3D); for detail curves the view's own right and up.</summary>
     public CurvePoint XAxis { get; set; }
     public CurvePoint YAxis { get; set; }
@@ -49,7 +55,7 @@ public sealed class PlannedCurve
 public sealed class PlannedShape
 {
     public int Index { get; set; }
-    /// <summary>"line", "arc", "circle" or "polyline"; the text given when it is not recognised.</summary>
+    /// <summary>"line", "arc", "circle", "ellipse" or "polyline"; the text given when it is not recognised.</summary>
     public string Shape { get; set; } = string.Empty;
     public string? LineStyle { get; set; }
     public bool Closed { get; set; }
@@ -59,8 +65,8 @@ public sealed class PlannedShape
 }
 
 /// <summary>
-/// Argument parsing and geometry of revit_create_curves (#161): lines, circular arcs (centre or three points), full circles
-/// and polylines, in mm. Detail curves take view-plane x and y; model curves take x, y, z. Pure, unit tested.
+/// Argument parsing and geometry of revit_create_curves (#161): lines, circular arcs (centre or three points), full circles,
+/// ellipses and part ellipses (#179) and polylines, in mm. Detail curves take view-plane x and y; model curves take x, y, z. Pure, unit tested.
 /// </summary>
 public static class CurveShapePlanner
 {
@@ -78,7 +84,7 @@ public static class CurveShapePlanner
         error = null;
         if (curves == null || curves.Count == 0)
         {
-            error = "Provide 'curves': a non-empty JSON array of {shape: line|arc|circle|polyline, ...} in millimetres.";
+            error = "Provide 'curves': a non-empty JSON array of {shape: line|arc|circle|ellipse|polyline, ...} in millimetres.";
             return null;
         }
         if (curves.Count > MaxShapes)
@@ -114,7 +120,10 @@ public static class CurveShapePlanner
 
         var name = (item["shape"]?.Type == JTokenType.String ? item["shape"]!.Value<string>() : null)?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(name))
-            name = item["points"] != null ? "polyline" : item["radius"] != null && item["start"] == null ? "arc" : "line";
+            name = item["points"] != null ? "polyline"
+                : item["radiusX"] != null || item["radiusY"] != null ? "ellipse"
+                : item["radius"] != null && item["start"] == null ? "arc" : "line";
+        if (name == "halfellipse" || name == "half_ellipse" || name == "half-ellipse") name = "ellipse";
         shape.Shape = name!;
         var style = item["lineStyle"]?.Type == JTokenType.String ? item["lineStyle"]!.Value<string>() : null;
         shape.LineStyle = string.IsNullOrWhiteSpace(style) ? null : style!.Trim();
@@ -125,8 +134,9 @@ public static class CurveShapePlanner
             case "line": failure = PlanLine(item, detail, shortCurveMm, shape); break;
             case "arc": failure = PlanArc(item, detail, shortCurveMm, shape); break;
             case "circle": failure = PlanCircle(item, detail, shortCurveMm, shape); break;
+            case "ellipse": failure = PlanEllipse(item, detail, shortCurveMm, shape); break;
             case "polyline": failure = PlanPolyline(item, detail, shortCurveMm, shape); break;
-            default: failure = $"Unknown shape '{name}'. Use line, arc, circle or polyline."; break;
+            default: failure = $"Unknown shape '{name}'. Use line, arc, circle, ellipse or polyline."; break;
         }
         if (failure != null)
         {
@@ -293,6 +303,14 @@ public static class CurveShapePlanner
         if (radius <= 0) return $"The radius must be above zero (got {radius:0.###} mm).";
         if (radius < shortMm) return $"The radius {radius:0.###} mm is below Revit's short curve tolerance ({shortMm:0.###} mm).";
 
+        return PlaneAxes(item, detail, out axisA, out axisB);
+    }
+
+    /// <summary>The first and second axis of the plane a centre shape lies in: the view's for detail, xy/xz/yz for model.</summary>
+    private static string? PlaneAxes(JObject item, bool detail, out CurvePoint axisA, out CurvePoint axisB)
+    {
+        axisA = new CurvePoint(1, 0, 0);
+        axisB = new CurvePoint(0, 1, 0);
         var plane = item["plane"]?.Type == JTokenType.String ? item["plane"]!.Value<string>()!.Trim().ToLowerInvariant() : null;
         if (item["plane"] != null && plane == null) return "'plane' must be \"xy\", \"xz\" or \"yz\".";
         if (detail)
@@ -302,6 +320,103 @@ public static class CurveShapePlanner
         if (plane == "xz") axisB = new CurvePoint(0, 0, 1);
         else if (plane == "yz") { axisA = new CurvePoint(0, 1, 0); axisB = new CurvePoint(0, 0, 1); }
         return null;
+    }
+
+    // ── ellipse ──
+
+    private static string? PlanEllipse(JObject item, bool detail, double shortMm, PlannedShape shape)
+    {
+        if (item["radius"] != null) return "An ellipse takes radiusX and radiusY, not radius. Use shape 'arc' or 'circle' for a circular curve.";
+        if (item["start"] != null || item["through"] != null || item["end"] != null)
+            return "An ellipse is given by center, radiusX, radiusY (optional rotationDeg, startAngleDeg and endAngleDeg/sweepDeg); three points do not define one.";
+        if (item["center"] == null) return "'center' {x, y} (model curves also z) is required.";
+        var center = PointOf(item["center"], "center", detail, out var ec);
+        if (ec != null) return ec;
+
+        var rx = Num(item["radiusX"], "radiusX", out var erx);
+        if (erx != null) return erx;
+        var ry = Num(item["radiusY"], "radiusY", out var ery);
+        if (ery != null) return ery;
+        if (rx == null || ry == null) return "'radiusX' and 'radiusY' (mm) are both required: the half axes along the ellipse's own x and y.";
+        foreach (var (r, key) in new[] { (rx.Value, "radiusX"), (ry.Value, "radiusY") })
+        {
+            if (r <= 0) return $"{key} must be above zero (got {r:0.###} mm).";
+            if (r < shortMm) return $"{key} {r:0.###} mm is below Revit's short curve tolerance ({shortMm:0.###} mm).";
+        }
+
+        var planeError = PlaneAxes(item, detail, out var axisA, out var axisB);
+        if (planeError != null) return planeError;
+        var rotation = Num(item["rotationDeg"], "rotationDeg", out var erot);
+        if (erot != null) return erot;
+        var rot = (rotation ?? 0) * Math.PI / 180.0;
+        var xAxis = axisA * Math.Cos(rot) + axisB * Math.Sin(rot);
+        var yAxis = axisA * -Math.Sin(rot) + axisB * Math.Cos(rot);
+
+        double startDeg, sweepDeg;
+        var startGiven = Num(item["startAngleDeg"], "startAngleDeg", out var es);
+        if (es != null) return es;
+        if (item["sweepDeg"] != null && item["endAngleDeg"] != null) return "Give endAngleDeg or sweepDeg, not both.";
+        if (startGiven == null)
+        {
+            if (item["sweepDeg"] != null || item["endAngleDeg"] != null)
+                return "'startAngleDeg' is required with endAngleDeg or sweepDeg: the parameter angle from the ellipse's own x axis.";
+            // shape 'halfEllipse' without angles: the half on the +y side of the ellipse's own axes (a hop over a crossing line).
+            var half = (item["shape"]?.Type == JTokenType.String ? item["shape"]!.Value<string>() : null)?.IndexOf("half", StringComparison.OrdinalIgnoreCase) >= 0;
+            startDeg = 0;
+            sweepDeg = half ? 180 : 360;
+        }
+        else
+        {
+            startDeg = startGiven.Value;
+            if (item["sweepDeg"] != null)
+            {
+                var sw = Num(item["sweepDeg"], "sweepDeg", out var ew);
+                if (ew != null) return ew;
+                sweepDeg = sw ?? 0;
+            }
+            else if (item["endAngleDeg"] != null)
+            {
+                var endDeg = Num(item["endAngleDeg"], "endAngleDeg", out var ee);
+                if (ee != null) return ee;
+                sweepDeg = ((endDeg ?? 0) - startDeg) % 360.0;
+                if (sweepDeg < 0) sweepDeg += 360.0;
+                if (Math.Abs(sweepDeg) < 1e-9)
+                    return "startAngleDeg and endAngleDeg are the same angle: the sweep is 0. Leave both out for a whole ellipse.";
+            }
+            else return "A part ellipse needs endAngleDeg or sweepDeg (degrees, counter-clockwise from startAngleDeg); leave all three out for a whole ellipse.";
+            if (Math.Abs(sweepDeg) < 0.01) return $"The sweep is {sweepDeg:0.####} degrees: too small to be a curve.";
+            if (Math.Abs(sweepDeg) > 360.0 + 1e-9) return "The sweep is more than 360 degrees.";
+        }
+
+        // Revit wants start < end: a clockwise sweep is the same curve run from its other end.
+        var t0 = startDeg * Math.PI / 180.0;
+        var t1 = (startDeg + sweepDeg) * Math.PI / 180.0;
+        if (t1 < t0) (t0, t1) = (t1, t0);
+        CurvePoint At(double t) => center + xAxis * (rx.Value * Math.Cos(t)) + yAxis * (ry.Value * Math.Sin(t));
+        var length = EllipseLength(rx.Value, ry.Value, t0, t1);
+        var whole = Math.Abs(Math.Abs(sweepDeg) - 360) < 1e-9;
+        if (!whole && (At(t0).DistanceTo(At(t1)) < shortMm || length < shortMm))
+            return $"The ellipse part is too short ({length:0.###} mm long): below Revit's short curve tolerance ({shortMm:0.###} mm).";
+
+        shape.Closed = whole;
+        shape.Curves.Add(new PlannedCurve
+        {
+            Kind = "ellipse", Center = center, Radius = rx.Value, RadiusY = ry.Value, XAxis = xAxis, YAxis = yAxis,
+            StartParam = t0, EndParam = t1, Start = At(t0), Mid = At((t0 + t1) / 2), End = At(t1),
+            SweepDeg = sweepDeg, LengthMm = length
+        });
+        return null;
+    }
+
+    /// <summary>Length of the ellipse between two parameter angles, by Simpson's rule (accurate to well under 0.01 mm at drawing sizes).</summary>
+    public static double EllipseLength(double rx, double ry, double t0, double t1)
+    {
+        const int steps = 720;
+        var h = (t1 - t0) / steps;
+        double F(double t) => Math.Sqrt(Math.Pow(rx * Math.Sin(t), 2) + Math.Pow(ry * Math.Cos(t), 2));
+        var sum = F(t0) + F(t1);
+        for (var i = 1; i < steps; i++) sum += F(t0 + i * h) * (i % 2 == 1 ? 4 : 2);
+        return Math.Abs(sum * h / 3);
     }
 
     // ── polyline ──

@@ -17,7 +17,7 @@ public sealed class PreviewCreateCurvesTool : IRevitMcpTool
     public string Name => "revit_preview_create_curves";
     public string Description =>
         "Previews revit_create_curves without changing the model: each entry's validation result, the Revit curves it becomes " +
-        "(arc centre, radius and sweep, lengths), how many elements would be created, and whether the line style exists. " +
+        "(arc centre, radius and sweep, ellipse radii, lengths), how many elements would be created, and whether the line style exists. " +
         "Same arguments as revit_create_curves. Read-only.";
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Elements;
@@ -84,7 +84,7 @@ public sealed class PreviewCreateCurvesTool : IRevitMcpTool
 }
 
 /// <summary>
-/// Draws true arcs, circles, lines and polylines (as connected line elements) as detail or model curves (#161).
+/// Draws true arcs, circles, ellipses, lines and polylines (as connected line elements) as detail or model curves (#161).
 /// The straight-line tool revit_create_lines is unchanged.
 /// </summary>
 public sealed class CreateCurvesTool : IRevitMcpTool
@@ -92,7 +92,9 @@ public sealed class CreateCurvesTool : IRevitMcpTool
     public string Name => "revit_create_curves";
     public string Description =>
         "Creates native Revit curves from shapes in mm: line, arc (center + radius + startAngleDeg + endAngleDeg/sweepDeg, or " +
-        "start + through + end points), circle (center + radius) and polyline (points, closed). curves = [{shape, ...}]. " +
+        "start + through + end points), circle (center + radius), ellipse (center + radiusX + radiusY, optional rotationDeg; " +
+        "startAngleDeg + endAngleDeg/sweepDeg make a part ellipse such as a half ellipse hop; shape 'halfEllipse' without " +
+        "angles is the 0-180 half) and polyline (points, closed). curves = [{shape, ...}]. " +
         "kind='detail' draws view-specific detail curves in viewId (default active) with view-plane x, y (no z; in a plan " +
         "these are model x, y, in a section or elevation along the view's right and up); kind='model' draws model curves in " +
         "3D with x, y, z, each on a fitting sketch plane (center arcs and circles take plane xy|xz|yz). A polyline is a " +
@@ -157,10 +159,7 @@ public sealed class CreateCurvesTool : IRevitMcpTool
                         }
                         else
                         {
-                            var plane = geometry is Line line
-                                ? CreateLinesTool.PlaneContainingLine(line.GetEndPoint(0), line.GetEndPoint(1))
-                                : Plane.CreateByNormalAndOrigin(((Arc)geometry).Normal, ((Arc)geometry).Center);
-                            element = doc.Create.NewModelCurve(geometry, SketchPlane.Create(doc, plane));
+                            element = doc.Create.NewModelCurve(geometry, SketchPlane.Create(doc, CurveDrawing.PlaneOf(geometry)));
                         }
                         if (style != null) element.LineStyle = style;
                         ids.Add(element.Id.Value);
@@ -294,6 +293,7 @@ internal static class CurveDrawing
                 return Arc.Create(Pt(curve.Start), Pt(curve.End), Pt(curve.Mid));
             default:
             {
+                // circle and ellipse: centre and the shape's own axes.
                 var center = Pt(curve.Center);
                 XYZ xAxis, yAxis;
                 if (context.Detail)
@@ -306,10 +306,21 @@ internal static class CurveDrawing
                     xAxis = new XYZ(curve.XAxis.X, curve.XAxis.Y, curve.XAxis.Z);
                     yAxis = new XYZ(curve.YAxis.X, curve.YAxis.Y, curve.YAxis.Z);
                 }
-                return Arc.Create(center, curve.Radius / FeetToMm, 0, 2 * Math.PI, xAxis, yAxis);
+                return curve.Kind == "ellipse"
+                    ? Ellipse.CreateCurve(center, curve.Radius / FeetToMm, curve.RadiusY / FeetToMm, xAxis, yAxis, curve.StartParam, curve.EndParam)
+                    : Arc.Create(center, curve.Radius / FeetToMm, 0, 2 * Math.PI, xAxis, yAxis);
             }
         }
     }
+
+    /// <summary>The plane a model curve is sketched on: one holding a line, or the plane of an arc or ellipse.</summary>
+    public static Plane PlaneOf(Curve geometry) => geometry switch
+    {
+        Line line => CreateLinesTool.PlaneContainingLine(line.GetEndPoint(0), line.GetEndPoint(1)),
+        Arc arc => Plane.CreateByNormalAndOrigin(arc.Normal, arc.Center),
+        Ellipse ellipse => Plane.CreateByNormalAndOrigin(ellipse.Normal, ellipse.Center),
+        _ => throw new InvalidOperationException($"No sketch plane for a {geometry.GetType().Name}.")
+    };
 
     /// <summary>A line style of the Lines category by name, or null.</summary>
     public static GraphicsStyle? FindStyle(Document doc, string name)
@@ -334,10 +345,12 @@ internal static class CurveDrawing
             status = error == null ? (elementIds == null ? "valid" : "created") : "error",
             error,
             curveCount = shape.Curves.Count,
-            closed = shape.Shape == "polyline" ? shape.Closed : (bool?)null,
+            closed = shape.Shape is "polyline" or "ellipse" ? shape.Closed : (bool?)null,
             lengthMm = error == null ? Math.Round(shape.TotalLengthMm, 2) : (double?)null,
             sweepDeg = arc != null && error == null ? Math.Round(arc.SweepDeg, 3) : (double?)null,
-            radiusMm = arc != null && error == null ? Math.Round(arc.Radius, 3) : (double?)null,
+            radiusMm = arc != null && arc.Kind != "ellipse" && error == null ? Math.Round(arc.Radius, 3) : (double?)null,
+            radiusXMm = arc is { Kind: "ellipse" } && error == null ? Math.Round(arc.Radius, 3) : (double?)null,
+            radiusYMm = arc is { Kind: "ellipse" } && error == null ? Math.Round(arc.RadiusY, 3) : (double?)null,
             center = arc != null && error == null ? Round(arc.Center) : null,
             start = first != null && error == null && shape.Shape != "polyline" ? Round(first.Start) : null,
             end = first != null && error == null && shape.Shape != "polyline" ? Round(first.End) : null,

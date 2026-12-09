@@ -19,10 +19,16 @@ public class SetLineGeometryTool : IRevitMcpTool
 
     public string Name => "revit_set_line_geometry";
     public string Description =>
-        "Sets the start and end points of existing straight detail and model lines in place; element ids, tags and " +
-        "dimensions stay. lines = [{elementId, x1, y1, x2, y2, z1?, z2?}] in mm; a missing z keeps the point on the line's " +
-        "own sketch plane. Optional lineStyle name for all of them. Points off the line's plane, arcs, pinned lines and " +
-        "missing ids are skipped per line with the reason. Requires approval (Direct Edit allowed). One transaction, one undo.";
+        "Changes existing detail and model curves in place; element ids, tags and dimensions stay. lines = [...] in mm, one " +
+        "entry per element: {elementId, x1, y1, x2, y2, z1?, z2?} sets a straight line's endpoints (a missing z keeps the " +
+        "point on the line's own sketch plane); {elementId, deltaXmm, deltaYmm, deltaZmm?} moves any curve, arcs and " +
+        "ellipses included, without dragging joined neighbours; {elementId, center?, radius?, startAngleDeg?, endAngleDeg?} " +
+        "edits an arc or circle and {elementId, center?, radiusX?, radiusY?, rotationDeg?, startAngleDeg?, endAngleDeg?} an " +
+        "ellipse, keeping what is left out (angles counter-clockwise from the sketch plane's x axis; an ellipse's start and " +
+        "end are parameter angles from its own x axis); {elementId} alone with a lineStyle changes only the style. Each " +
+        "result has the curve's geometry before and after. Optional lineStyle for all, or per entry. Points off the plane, " +
+        "pinned curves and missing ids are skipped per entry with the reason. Requires approval (Direct Edit allowed). " +
+        "One transaction, one undo.";
     public ToolPermission Permission => ToolPermission.RequiresApproval;
     public ToolCategory Category => ToolCategory.Elements;
 
@@ -33,17 +39,17 @@ public class SetLineGeometryTool : IRevitMcpTool
         if (target == null) return Task.FromResult(documentFailure!);
         var doc = target.Document;
 
+        var lineStyleName = ToolArguments.GetString(request.Arguments, "lineStyle");
         request.Arguments.TryGetValue("lines", out var rawLines);
         var parsed = rawLines as JArray ?? (rawLines is string s ? ToolArguments.TryParseJArray(s) : null);
-        var edits = LineShapePlanner.ParseEdits(parsed, out var parseError);
+        var edits = LineShapePlanner.ParseEdits(parsed, out var parseError, !string.IsNullOrWhiteSpace(lineStyleName));
         if (edits == null) return Task.FromResult(Fail(request, parseError!));
 
-        var lineStyleName = ToolArguments.GetString(request.Arguments, "lineStyle");
         var shortCurve = doc.Application.ShortCurveTolerance;
         var warnings = new List<string>();
         var results = new List<object>();
         var updated = 0;
-        var styleWarned = false;
+        var missingStyles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var (txSuccess, diagnostics) = RevitTransactionRunner.Run(doc, "Revit MCP - Set Line Geometry", () =>
         {
@@ -52,55 +58,66 @@ public class SetLineGeometryTool : IRevitMcpTool
                 cancellationToken.ThrowIfCancellationRequested();
                 var curve = doc.GetElement(new ElementId(edit.ElementId)) as CurveElement;
                 string? skip = null;
-                Line? newLine = null;
-                if (curve == null) skip = "not a detail or model line";
+                Curve? newCurve = null;
+                object? before = null;
+                if (curve == null) skip = "not a detail or model curve";
                 else if (curve.Pinned) skip = "pinned";
-                else if (curve.GeometryCurve is not Line oldLine) skip = "not a straight line";
                 else
                 {
                     var plane = curve.SketchPlane?.GetPlane();
-                    var start = OnPlane(edit.X1, edit.Y1, edit.Z1, oldLine.GetEndPoint(0), plane);
-                    var end = OnPlane(edit.X2, edit.Y2, edit.Z2, oldLine.GetEndPoint(1), plane);
-                    if (start.DistanceTo(end) < shortCurve) skip = "too short (below Revit's short curve tolerance)";
-                    else if (plane != null && (OffPlane(start, plane) > PlaneToleranceFt || OffPlane(end, plane) > PlaneToleranceFt))
-                        skip = "a point is off the line's sketch plane; pass z1 and z2 on the plane, or redraw the line";
-                    else newLine = Line.CreateBound(start, end);
+                    var old = curve.GeometryCurve;
+                    before = Describe(old, plane);
+                    newCurve = edit.Mode switch
+                    {
+                        LineEditMode.Endpoints => Endpoints(edit, old, plane, shortCurve, out skip),
+                        LineEditMode.Translate => Translate(edit, old, plane, out skip),
+                        LineEditMode.Conic => Conic(edit, old, plane, shortCurve, out skip),
+                        _ => null
+                    };
                 }
 
-                if (newLine == null)
+                if (skip != null || curve == null || (newCurve == null && edit.Mode != LineEditMode.Style))
                 {
-                    results.Add(new { elementId = edit.ElementId, status = "skipped", reason = skip });
+                    results.Add(new { elementId = edit.ElementId, status = "skipped", reason = skip ?? "nothing to change", before });
                     continue;
                 }
 
                 try
                 {
-                    // overrideJoins: a line joined to its neighbours would otherwise pull them along or refuse.
-                    curve!.SetGeometryCurve(newLine, true);
-                    if (!string.IsNullOrWhiteSpace(lineStyleName))
+                    // overrideJoins: a curve joined to its neighbours would otherwise pull them along or refuse.
+                    if (newCurve != null) curve.SetGeometryCurve(newCurve, true);
+                    var styleName = edit.LineStyle ?? (string.IsNullOrWhiteSpace(lineStyleName) ? null : lineStyleName);
+                    string? styleApplied = null;
+                    if (styleName != null)
                     {
-                        var styleId = CreateLinesTool.FindLineStyleId(doc, curve, lineStyleName);
+                        var styleId = CreateLinesTool.FindLineStyleId(doc, curve, styleName);
                         if (styleId != null && styleId != ElementId.InvalidElementId && doc.GetElement(styleId) is GraphicsStyle style)
-                            curve.LineStyle = style;
-                        else if (!styleWarned)
                         {
-                            styleWarned = true;
-                            warnings.Add($"Line style '{lineStyleName}' not found: the lines keep their style.");
+                            curve.LineStyle = style;
+                            styleApplied = style.Name;
                         }
+                        else if (missingStyles.Add(styleName))
+                            warnings.Add($"Line style '{styleName}' not found: those curves keep their style.");
+                    }
+                    if (newCurve == null && styleApplied == null)
+                    {
+                        results.Add(new { elementId = edit.ElementId, status = "skipped", reason = $"line style '{styleName}' not found", before });
+                        continue;
                     }
                     updated++;
                     results.Add(new
                     {
                         elementId = edit.ElementId,
                         status = "updated",
-                        start = Mm(newLine.GetEndPoint(0)),
-                        end = Mm(newLine.GetEndPoint(1)),
-                        lengthMm = Math.Round(newLine.Length * FeetToMm, 1)
+                        mode = edit.Mode,
+                        before,
+                        after = Describe(curve.GeometryCurve, curve.SketchPlane?.GetPlane()),
+                        lineStyle = styleApplied ?? curve.LineStyle?.Name
                     });
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    results.Add(new { elementId = edit.ElementId, status = "skipped", reason = $"Revit refused it: {ex.Message}" });
+                    results.Add(new { elementId = edit.ElementId, status = "skipped", reason = $"Revit refused it: {ex.Message}", before });
                 }
             }
         });
@@ -111,7 +128,7 @@ public class SetLineGeometryTool : IRevitMcpTool
             {
                 RequestId = request.RequestId,
                 Success = false,
-                Message = diagnostics.OriginalError ?? "Transaction failed: no lines were changed.",
+                Message = diagnostics.OriginalError ?? "Transaction failed: no curves were changed.",
                 Data = new { transactionDiagnostics = diagnostics },
                 DurationMs = sw.ElapsedMilliseconds
             });
@@ -120,12 +137,183 @@ public class SetLineGeometryTool : IRevitMcpTool
         {
             RequestId = request.RequestId,
             Success = updated > 0,
-            Message = $"Changed {updated} of {edits.Count} line(s).",
+            Message = $"Changed {updated} of {edits.Count} curve(s).",
             Data = new { updated, skipped = edits.Count - updated, lines = results },
             Warnings = warnings,
             DurationMs = sw.ElapsedMilliseconds
         });
     }
+
+    private static Curve? Endpoints(LineGeometryEdit edit, Curve old, Plane? plane, double shortCurve, out string? skip)
+    {
+        skip = null;
+        if (old is not Line oldLine)
+        {
+            skip = $"this is {KindOf(old)}, not a straight line: give deltaXmm/deltaYmm to move it" +
+                   (old is Arc or Ellipse ? ", or center, radius/radiusX/radiusY and startAngleDeg/endAngleDeg to reshape it" : string.Empty);
+            return null;
+        }
+        var start = OnPlane(edit.X1, edit.Y1, edit.Z1, oldLine.GetEndPoint(0), plane);
+        var end = OnPlane(edit.X2, edit.Y2, edit.Z2, oldLine.GetEndPoint(1), plane);
+        if (start.DistanceTo(end) < shortCurve) { skip = "too short (below Revit's short curve tolerance)"; return null; }
+        if (plane != null && (OffPlane(start, plane) > PlaneToleranceFt || OffPlane(end, plane) > PlaneToleranceFt))
+        {
+            skip = "a point is off the line's sketch plane; pass z1 and z2 on the plane, or redraw the line";
+            return null;
+        }
+        return Line.CreateBound(start, end);
+    }
+
+    private static Curve? Translate(LineGeometryEdit edit, Curve old, Plane? plane, out string? skip)
+    {
+        skip = null;
+        var delta = new XYZ(edit.DeltaX / FeetToMm, edit.DeltaY / FeetToMm, edit.DeltaZ / FeetToMm);
+        if (delta.GetLength() < 1e-9) { skip = "the move is zero"; return null; }
+        if (plane != null && Math.Abs(plane.Normal.DotProduct(delta)) > PlaneToleranceFt)
+        {
+            skip = $"the move leaves the curve's sketch plane by {Math.Abs(plane.Normal.DotProduct(delta)) * FeetToMm:0.#} mm; move it within its plane";
+            return null;
+        }
+        return old.CreateTransformed(Transform.CreateTranslation(delta));
+    }
+
+    private static Curve? Conic(LineGeometryEdit edit, Curve old, Plane? plane, double shortCurve, out string? skip)
+    {
+        skip = null;
+        if (old is not (Arc or Ellipse))
+        {
+            skip = $"this is {KindOf(old)}: center, radius and angles apply to arcs, circles and ellipses" +
+                   (old is Line ? "; give x1, y1, x2, y2 or deltaXmm/deltaYmm" : "; give deltaXmm/deltaYmm to move it");
+            return null;
+        }
+        var frame = Frame(old, plane);
+        var current = Read(old, frame);
+        var next = LineShapePlanner.ResolveConic(current, edit, shortCurve * FeetToMm, out var error);
+        if (next == null) { skip = error; return null; }
+
+        var oldCenter = old is Arc a ? a.Center : ((Ellipse)old).Center;
+        var center = edit.CenterX != null
+            ? OnPlane(edit.CenterX.Value, edit.CenterY!.Value, edit.CenterZ, oldCenter, plane)
+            : oldCenter;
+        if (plane != null && OffPlane(center, plane) > PlaneToleranceFt)
+        {
+            skip = "the centre is off the curve's sketch plane; pass center.z on the plane, or redraw the curve";
+            return null;
+        }
+
+        // Revit takes start in [0, 2pi) and end above it.
+        var startDeg = next.Closed ? 0 : ((next.StartDeg % 360) + 360) % 360;
+        var t0 = startDeg * Math.PI / 180;
+        var t1 = (startDeg + (next.Closed ? 360 : next.SweepDeg)) * Math.PI / 180;
+        if (!next.IsEllipse)
+            return Arc.Create(center, next.RadiusX / FeetToMm, t0, t1, frame.U, frame.V);
+
+        var rot = next.RotationDeg * Math.PI / 180;
+        var xAxis = (frame.U * Math.Cos(rot) + frame.V * Math.Sin(rot)).Normalize();
+        var yAxis = frame.N.CrossProduct(xAxis).Normalize();
+        return Ellipse.CreateCurve(center, next.RadiusX / FeetToMm, next.RadiusY / FeetToMm, xAxis, yAxis, t0, t1);
+    }
+
+    /// <summary>The right-handed frame angles are read in: the sketch plane's axes, else the curve's own.</summary>
+    private readonly struct PlaneFrame
+    {
+        public PlaneFrame(XYZ u, XYZ v) { U = u; V = v; N = u.CrossProduct(v).Normalize(); }
+        public XYZ U { get; }
+        public XYZ V { get; }
+        public XYZ N { get; }
+    }
+
+    private static PlaneFrame Frame(Curve curve, Plane? plane)
+    {
+        var (normal, xDir) = curve switch
+        {
+            Arc a => (a.Normal, a.XDirection),
+            Ellipse e => (e.Normal, e.XDirection),
+            _ => (XYZ.BasisZ, XYZ.BasisX)
+        };
+        if (plane != null && Math.Abs(plane.Normal.DotProduct(normal)) > 1 - 1e-6)
+            return new PlaneFrame(plane.XVec.Normalize(), plane.YVec.Normalize());
+        var u = xDir.Normalize();
+        return new PlaneFrame(u, normal.CrossProduct(u).Normalize());
+    }
+
+    /// <summary>An arc or ellipse as centre-free values in <paramref name="f"/>: radii, rotation and angles with end above start.</summary>
+    private static ConicState Read(Curve curve, PlaneFrame f)
+    {
+        double Ang(XYZ d) => LineShapePlanner.AngleDeg(d.DotProduct(f.U), d.DotProduct(f.V));
+        if (curve is Arc arc)
+        {
+            var closed = !arc.IsBound || Math.Abs(Math.Abs(arc.GetEndParameter(1) - arc.GetEndParameter(0)) - 2 * Math.PI) < 1e-9;
+            var state = new ConicState { RadiusX = arc.Radius * FeetToMm, RadiusY = arc.Radius * FeetToMm, Closed = closed, StartDeg = 0, EndDeg = 360 };
+            if (closed) return state;
+            var p0 = arc.GetEndPoint(0) - arc.Center;
+            var p1 = arc.GetEndPoint(1) - arc.Center;
+            // Revit runs an arc counter-clockwise about its own normal; about the opposite normal it runs from end to start.
+            if (arc.Normal.DotProduct(f.N) < 0) (p0, p1) = (p1, p0);
+            state.StartDeg = Ang(p0);
+            state.EndDeg = Ang(p1);
+            if (state.EndDeg <= state.StartDeg) state.EndDeg += 360;
+            return state;
+        }
+
+        var e = (Ellipse)curve;
+        var t0 = e.IsBound ? e.GetEndParameter(0) : 0;
+        var t1 = e.IsBound ? e.GetEndParameter(1) : 2 * Math.PI;
+        // A left-handed ellipse (its y axis against the frame) runs the other way: parameter t there is -t here.
+        if (e.XDirection.CrossProduct(e.YDirection).DotProduct(f.N) < 0) (t0, t1) = (-t1, -t0);
+        var sweep = (t1 - t0) * 180 / Math.PI;
+        var start = t0 * 180 / Math.PI;
+        start = ((start % 360) + 360) % 360;
+        var closedEllipse = !e.IsBound || Math.Abs(sweep - 360) < 1e-6;
+        return new ConicState
+        {
+            IsEllipse = true,
+            RadiusX = e.RadiusX * FeetToMm,
+            RadiusY = e.RadiusY * FeetToMm,
+            RotationDeg = Ang(e.XDirection),
+            Closed = closedEllipse,
+            StartDeg = closedEllipse ? 0 : start,
+            EndDeg = closedEllipse ? 360 : start + sweep
+        };
+    }
+
+    /// <summary>A curve's geometry in mm for the result: endpoints, and for an arc or ellipse its centre, radii and angles.</summary>
+    private static object Describe(Curve curve, Plane? plane)
+    {
+        object? Pt(XYZ? p) => p == null ? null : Mm(p);
+        XYZ? End(int i) { try { return curve.IsBound ? curve.GetEndPoint(i) : null; } catch { return null; } }
+        double? length = null;
+        try { length = Math.Round(curve.Length * FeetToMm, 1); } catch { }
+        if (curve is Arc or Ellipse)
+        {
+            var state = Read(curve, Frame(curve, plane));
+            return new
+            {
+                kind = state.IsEllipse ? "ellipse" : state.Closed ? "circle" : "arc",
+                center = Mm(curve is Arc a ? a.Center : ((Ellipse)curve).Center),
+                radiusMm = state.IsEllipse ? (double?)null : Math.Round(state.RadiusX, 2),
+                radiusXMm = state.IsEllipse ? Math.Round(state.RadiusX, 2) : (double?)null,
+                radiusYMm = state.IsEllipse ? Math.Round(state.RadiusY, 2) : (double?)null,
+                rotationDeg = state.IsEllipse ? Math.Round(state.RotationDeg, 3) : (double?)null,
+                startAngleDeg = Math.Round(state.StartDeg, 3),
+                endAngleDeg = Math.Round(state.EndDeg, 3),
+                closed = state.Closed,
+                start = state.Closed ? null : Pt(End(0)),
+                end = state.Closed ? null : Pt(End(1)),
+                lengthMm = length
+            };
+        }
+        return new { kind = KindOf(curve), start = Pt(End(0)), end = Pt(End(1)), lengthMm = length };
+    }
+
+    private static string KindOf(Curve curve) => curve switch
+    {
+        Line => "line",
+        Arc => "arc",
+        Ellipse => "ellipse",
+        NurbSpline or HermiteSpline => "spline",
+        _ => curve.GetType().Name
+    };
 
     /// <summary>The new point: its z as given, else on a non-vertical plane through x and y, else the old point's z.</summary>
     private static XYZ OnPlane(double xMm, double yMm, double? zMm, XYZ old, Plane? plane)
