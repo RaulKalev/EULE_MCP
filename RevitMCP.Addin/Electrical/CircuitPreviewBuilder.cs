@@ -85,6 +85,33 @@ public static class CircuitPreviewBuilder
         return $"Move {what} off their current circuit(s) and onto circuit {circuitId}";
     }
 
+    public static string BuildRemoveElements(McpToolRequest request)
+    {
+        var circuitId = ToolArguments.GetLong(request.Arguments, "circuitId");
+        var useSelection = ToolArguments.GetBool(request.Arguments, "useSelection");
+        var elementIds = ToolArguments.GetLongArray(request.Arguments, "elementIds");
+        var category = ToolArguments.GetString(request.Arguments, "category");
+        var limit = ToolArguments.GetInt(request.Arguments, "limit", 500);
+        var allowDeletion = ToolArguments.GetBool(request.Arguments, "allowCircuitDeletion");
+
+        var what = useSelection ? "current selection"
+            : elementIds.Length > 0 ? $"{elementIds.Length} element(s)"
+            : !string.IsNullOrWhiteSpace(category) ? $"elements in category '{category}' (limit {limit})"
+            : "query results";
+        var from = circuitId > 0 ? $"circuit {circuitId}" : "every circuit they are on";
+        var deletion = allowDeletion
+            ? ". A circuit left with no elements is DELETED by Revit"
+            : ". A circuit that would be left empty is kept (those removals are refused)";
+        return $"Remove {what} from {from}, leaving them uncircuited{deletion}";
+    }
+
+    public static string BuildDisconnectPanel(McpToolRequest request)
+    {
+        var ids = ToolArguments.GetLongArray(request.Arguments, "circuitIds");
+        var shown = string.Join(", ", ids.Take(10)) + (ids.Length > 10 ? $" … (+{ids.Length - 10})" : "");
+        return $"Disconnect {ids.Length} circuit(s) from their panel: {shown}. The circuits keep their elements but lose panel and circuit number";
+    }
+
     public static string BuildReassignPanel(McpToolRequest request)
     {
         var circuitId = ToolArguments.GetLong(request.Arguments, "circuitId");

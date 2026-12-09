@@ -147,7 +147,9 @@ public sealed class VillageToolClassifier
         ["revit_merge_issue_reports"]            = VillageActivities.Export,
         ["revit_bcf_read"]                       = VillageActivities.Inspect,
         ["revit_bcf_check"]                      = VillageActivities.Validate,
-        ["revit_propose_clash_fixes"]            = VillageActivities.Analyze
+        ["revit_propose_clash_fixes"]            = VillageActivities.Analyze,
+        ["revit_remove_elements_from_circuit"]   = VillageActivities.Modify,
+        ["revit_disconnect_circuit_panel"]       = VillageActivities.Modify
     };
 
     /// <summary>Verb (first token after the namespace prefix) → activity.</summary>

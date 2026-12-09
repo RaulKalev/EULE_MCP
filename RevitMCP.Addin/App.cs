@@ -159,6 +159,8 @@ public class App : IExternalApplication
             handler.RegisterTool(new AddElementsToCircuitTool());
             handler.RegisterTool(new MoveElementsBetweenCircuitsTool());
             handler.RegisterTool(new ReassignCircuitPanelTool());
+            handler.RegisterTool(new RemoveElementsFromCircuitTool());
+            handler.RegisterTool(new DisconnectCircuitPanelTool());
             handler.RegisterTool(new ChangeCircuitCableOrWireTypeTool());
             handler.RegisterTool(new SetCircuitPathModeTool());
             handler.RegisterTool(new SetCircuitParameterTool());
