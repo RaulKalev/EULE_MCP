@@ -40,6 +40,7 @@ The [EULE MCP Wiki](https://github.com/RaulKalev/EULE_MCP/wiki) is the main docu
 | [Text and dimension types](docs/annotation-types.md) | 5 | List, create by duplicating, edit and rename text types and dimension types |
 | [View templates](docs/view-templates.md) | 5 | Inspect a template, create one from a view or by duplicating, edit what it controls and sets |
 | [Legends and keynotes](docs/legends-and-keynotes.md) | 6 | Fill a legend with one symbol and label per family type; read and reload the keynote table |
+| [Revisions](docs/revisions.md) | 11 | List revisions, clouds and what each sheet shows (added or from a cloud); create revisions, draw revision clouds (rectangles, polygons, around elements or viewports), add revisions to sheets or take them off, edit revisions and mark them issued |
 | [Label families](docs/label-families.md) | 3 | Find Generic Annotation families usable as label families and make variants of a seed |
 | [Model families](docs/model-families.md) | 22 | Loadable 3D families in the Family Editor: create from a template and set the category, inspect, reference planes with labelled and locked dimensions, solid and void forms, parameters, types, formulas and associations, materials, MEP connectors, nested components and visibility, forms from CAD profiles, flex tests and checks of placed instances. Not yet run in Revit: see the acceptance runbook |
 | [Family contents](docs/family-contents.md) | 1 | Read what is inside a family, optionally as a spec the create tool accepts |
@@ -152,6 +153,7 @@ Important repository references:
 - [`docs/families-and-parameters.md`](docs/families-and-parameters.md) — listing, loading, reloading and purging families; creating and binding project and shared parameters
 - [`docs/line-styles.md`](docs/line-styles.md), [`docs/object-styles.md`](docs/object-styles.md), [`docs/patterns.md`](docs/patterns.md), [`docs/annotation-types.md`](docs/annotation-types.md) — line styles, object styles and style usage, line and fill patterns, text and dimension types
 - [`docs/view-templates.md`](docs/view-templates.md), [`docs/legends-and-keynotes.md`](docs/legends-and-keynotes.md) — view templates; legends and the keynote table
+- [`docs/revisions.md`](docs/revisions.md) — revisions, revision clouds, Revisions on Sheet, editing and issuing
 - [`docs/label-families.md`](docs/label-families.md), [`docs/family-contents.md`](docs/family-contents.md) — label families for parameter labels; reading a family back
 - [`docs/model-families.md`](docs/model-families.md) — authoring loadable 3D families (the `target` argument, previews by rollback, one doc per feature); [`docs/model-family-acceptance.md`](docs/model-family-acceptance.md) is the Revit 2024/2026 acceptance runbook for #168
 - [`docs/family-creation.md`](docs/family-creation.md) — creating Detail Item families: geometry, line styles matched to the project, parameters, text labels, purge, save path and load

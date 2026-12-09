@@ -250,6 +250,14 @@ public class App : IExternalApplication
             handler.RegisterTool(new RenameSheetsTool());
             handler.RegisterTool(new ApplySheetNamingTool());
             handler.RegisterTool(new CreateRevisionTool());
+            // Revisions: clouds, revisions on sheets, edit and issue (docs/revisions.md)
+            handler.RegisterTool(new ListRevisionCloudsTool());
+            handler.RegisterTool(new PreviewCreateRevisionCloudsTool());
+            handler.RegisterTool(new CreateRevisionCloudsTool());
+            handler.RegisterTool(new PreviewSetSheetRevisionsTool());
+            handler.RegisterTool(new SetSheetRevisionsTool());
+            handler.RegisterTool(new PreviewEditRevisionsTool());
+            handler.RegisterTool(new EditRevisionsTool());
 
             // View / Sheet / Documentation (Phase 4 — Destructive)
             handler.RegisterTool(new PreviewDeleteViewsTool());

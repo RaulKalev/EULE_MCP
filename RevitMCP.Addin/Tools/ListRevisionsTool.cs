@@ -12,7 +12,7 @@ public class ListRevisionsTool : IRevitMcpTool
     public string Name => "revit_list_revisions";
     public string Description =>
         "Lists all revisions defined in the active document. " +
-        "Returns: elementId, sequenceNumber, revisionDate, description, issuedBy, issuedTo, revisionNumber, visibility (Cloud/Tag/None), numbering (Alphanumeric/Numeric/None).";
+        "Returns: elementId, sequenceNumber, revisionDate, description, issuedBy, issuedTo, revisionNumber, visibility (Hidden/TagVisible/CloudAndTagVisible), issued, numberingSequenceId.";
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Documentation;
 
@@ -36,7 +36,9 @@ public class ListRevisionsTool : IRevitMcpTool
                 issuedTo       = r.IssuedTo,
                 revisionNumber = TryGetRevisionNumber(r),
                 visibility     = r.Visibility.ToString(),
-                numbering      = string.Empty // RevisionNumberType not accessible in this Revit API version
+                numbering      = string.Empty, // RevisionNumberType not accessible in this Revit API version
+                issued         = r.Issued,
+                numberingSequenceId = r.RevisionNumberingSequenceId is { } seq && seq != ElementId.InvalidElementId ? seq.Value : (long?)null
             })
             .ToList();
 

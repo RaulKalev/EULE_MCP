@@ -237,6 +237,8 @@
     <Compile Include="..\RevitMCP.Addin\Annotation\AnnotationOverlapMath.cs" Link="Annotation\AnnotationOverlapMath.cs" />
     <Compile Include="..\RevitMCP.Addin\Export\ViewImageTransform.cs" Link="Export\ViewImageTransform.cs" />
     <Compile Include="..\RevitMCP.Addin\Documentation\Sheets\TitleBlockChecks.cs" Link="Documentation\Sheets\TitleBlockChecks.cs" />
+    <!-- Revisions: references, sheet revision lists, edits and issue lock, cloud outlines (no Revit API) -->
+    <Compile Include="..\RevitMCP.Addin\Revisions\RevisionPlanner.cs" Link="Revisions\RevisionPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\CadManagement\CadPointMath.cs" Link="CadManagement\CadPointMath.cs" />
     <Compile Include="..\RevitMCP.Addin\CadManagement\CadShapeMath.cs" Link="CadManagement\CadShapeMath.cs" />
     <Compile Include="..\RevitMCP.Addin\Electrical\PatchPanelAssignment\PatchPanelAssignmentModels.cs" Link="Electrical\PatchPanelAssignment\PatchPanelAssignmentModels.cs" />

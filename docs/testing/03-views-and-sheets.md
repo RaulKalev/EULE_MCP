@@ -593,6 +593,7 @@ Create a revision dated 2026-07-16, description "Issued for coordination", issue
 - The revision is added to each requested sheet's additional revisions.
 - `isIssued=true` is applied only after all editable revision fields are set.
 - Transaction name: `"Revit MCP - Create Revision"`.
+- Clouds, Revisions on Sheet, editing and issuing: see the test steps in [../revisions.md](../revisions.md).
 
 ---
 

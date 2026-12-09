@@ -13,7 +13,7 @@ public class GetSheetRevisionsTool : IRevitMcpTool
     public string Description =>
         "Returns revisions assigned/visible on one or more sheets. " +
         "Accepts: sheetIds (long array), sheetNumbers (string array), includeRevisionDetails (bool, default true). " +
-        "Returns: sheetId, sheetNumber, sheetName, revisionCount, revisions (revisionId, sequenceNumber, revisionNumber, revisionDate, description, issuedBy, issuedTo).";
+        "Returns: sheetId, sheetNumber, sheetName, revisionCount, revisions (revisionId, sequenceNumber, revisionNumber, revisionDate, description, issuedBy, issuedTo, issued, onSheetBy: added (Revisions on Sheet) | cloud (a revision cloud on the sheet or its views) | both).";
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Documentation;
 
@@ -74,6 +74,8 @@ public class GetSheetRevisionsTool : IRevitMcpTool
         foreach (var sheet in targetSheets)
         {
             var revisionIds = GetSheetRevisionIds(sheet, warnings);
+            var additional = sheet.GetAdditionalRevisionIds().Select(id => id.Value).ToHashSet();
+            var fromClouds = RevisionToolSupport.CloudRevisionIds(doc, sheet).ToHashSet();
 
             List<object>? revisionDetails = null;
             if (includeRevisionDetails)
@@ -94,7 +96,11 @@ public class GetSheetRevisionsTool : IRevitMcpTool
                         revisionDate   = rev.RevisionDate,
                         description    = rev.Description,
                         issuedBy       = rev.IssuedBy,
-                        issuedTo       = rev.IssuedTo
+                        issuedTo       = rev.IssuedTo,
+                        issued         = rev.Issued,
+                        onSheetBy      = additional.Contains(rid.Value)
+                            ? (fromClouds.Contains(rid.Value) ? "both" : "added")
+                            : "cloud"
                     });
                 }
             }
@@ -123,20 +129,16 @@ public class GetSheetRevisionsTool : IRevitMcpTool
 
     private static List<ElementId> GetSheetRevisionIds(ViewSheet sheet, List<string> warnings)
     {
-        // Try GetAdditionalRevisionIds (Revit 2022+)
-        var ids = new HashSet<ElementId>();
+        // Every revision the sheet's revision schedule shows: those added on the sheet and those its clouds bring.
         try
         {
-            foreach (var id in sheet.GetAdditionalRevisionIds()) ids.Add(id);
+            return sheet.GetAllRevisionIds().ToList();
         }
         catch (Exception ex)
         {
-            warnings.Add($"GetAdditionalRevisionIds not available on sheet '{sheet.SheetNumber}': {ex.Message}");
+            warnings.Add($"Could not read the revisions of sheet '{sheet.SheetNumber}': {ex.Message}");
+            return new List<ElementId>();
         }
-
-        // GetCloudRevisionIds is not available in this Revit version; cloud revisions are omitted.
-
-        return ids.ToList();
     }
 
     private static string TryGetRevisionNumber(Revision r)
