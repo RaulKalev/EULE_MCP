@@ -118,6 +118,8 @@ public static class BridgeToolGroups
             // Text types and dimension types.
             "revit_list_text_types", "revit_preview_set_text_types", "revit_set_text_types",
             "revit_preview_set_dimension_types", "revit_set_dimension_types",
+            // Room, space and area tags; text of existing dimensions.
+            "revit_preview_place_room_tags", "revit_place_room_tags", "revit_preview_set_dimension_text", "revit_set_dimension_text",
             // Object styles, and what uses a line style or filled region type before it is deleted.
             "revit_list_object_styles", "revit_preview_set_object_styles", "revit_set_object_styles",
             "revit_get_style_usage", "revit_preview_delete_styles", "revit_delete_styles",

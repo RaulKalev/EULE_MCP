@@ -21,6 +21,7 @@
     <Compile Include="..\RevitMCP.Addin\Documents\LinkFileMatcher.cs" Link="Documents\LinkFileMatcher.cs" />
     <Compile Include="..\RevitMCP.Addin\Documents\DwgLinkPlanner.cs" Link="Documents\DwgLinkPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\Tagging\LinkedTagTargetParser.cs" Link="Tagging\LinkedTagTargetParser.cs" />
+    <Compile Include="..\RevitMCP.Addin\Tagging\SpatialTagPlanner.cs" Link="Tagging\SpatialTagPlanner.cs" />
     <!-- Worker document (#101): local file naming and open options (no Revit API) -->
     <Compile Include="..\RevitMCP.Addin\Documents\LocalFileNaming.cs" Link="Documents\LocalFileNaming.cs" />
     <Compile Include="..\RevitMCP.Addin\Documents\OpenOptionsBuilder.cs" Link="Documents\OpenOptionsBuilder.cs" />
@@ -217,6 +218,8 @@
     <Compile Include="..\RevitMCP.Bridge\TagToolArgs.cs" Link="Bridge\TagToolArgs.cs" />
     <Compile Include="..\RevitMCP.Addin\Documentation\Placement\PlaceViewsNameMatcher.cs" Link="Documentation\Placement\PlaceViewsNameMatcher.cs" />
     <Compile Include="..\RevitMCP.Addin\Families\FamilyTypeNamePlanner.cs" Link="Families\FamilyTypeNamePlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\Families\FamilyRenamePlanner.cs" Link="Families\FamilyRenamePlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\Documentation\Naming\RenameEngine.cs" Link="Documentation\Naming\RenameEngine.cs" />
     <Compile Include="..\RevitMCP.Addin\Electrical\CableTypeCreationPlanner.cs" Link="Electrical\CableTypeCreationPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\RoomDevices\RoomGeometryMath.cs" Link="RoomDevices\RoomGeometryMath.cs" />
     <Compile Include="..\RevitMCP.Addin\RoomDevices\DeviceCodeMap.cs" Link="RoomDevices\DeviceCodeMap.cs" />
@@ -229,6 +232,7 @@
     <Compile Include="..\RevitMCP.Addin\Placement\CopyElementsMath.cs" Link="Placement\CopyElementsMath.cs" />
     <Compile Include="..\RevitMCP.Addin\Placement\FacePlacementMath.cs" Link="Placement\FacePlacementMath.cs" />
     <Compile Include="..\RevitMCP.Addin\Annotation\TextNoteEditPlanner.cs" Link="Annotation\TextNoteEditPlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\Annotation\DimensionTextPlanner.cs" Link="Annotation\DimensionTextPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\Annotation\TextRotationMath.cs" Link="Annotation\TextRotationMath.cs" />
     <!-- Lines, overlaps, image transform and title block checks (#139-#142, no Revit API) -->
     <Compile Include="..\RevitMCP.Addin\Annotation\LineShapePlanner.cs" Link="Annotation\LineShapePlanner.cs" />

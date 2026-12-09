@@ -64,6 +64,17 @@ namespace RevitMCP.Addin.Tools
             if (targets.Count == 0)
                 return Task.FromResult(TaggingToolSupport.Fail(request, error));
             var targetWarnings = error == null ? new List<string>() : new List<string> { error };
+            // Rooms, spaces and areas take RoomTag / SpaceTag / AreaTag, which IndependentTag.Create cannot make.
+            var spatialCount = targets.Count(target => target.Element is SpatialElement);
+            if (spatialCount == targets.Count)
+                return Task.FromResult(TaggingToolSupport.Fail(request,
+                    "Rooms, spaces and areas are tagged with room, space and area tags: use revit_place_room_tags " +
+                    "(the same elementIds, useSelection or tagAllInView, linkInstanceId for linked rooms)."));
+            if (spatialCount > 0)
+            {
+                targets = targets.Where(target => target.Element is not SpatialElement).ToList();
+                targetWarnings.Add($"{spatialCount} room(s), space(s) or area(s) were left out: tag them with revit_place_room_tags.");
+            }
 
             var baseTagType = TaggingToolSupport.ResolveBaseTagType(
                 doc,
