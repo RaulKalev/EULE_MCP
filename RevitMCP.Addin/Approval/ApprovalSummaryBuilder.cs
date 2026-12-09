@@ -120,6 +120,7 @@ public static class ApprovalSummaryBuilder
         ?? ModelStateApprovalSummaries.TryBuild(request)
         ?? ClashFixApprovalSummaries.TryBuild(request)
         ?? AnnotationApprovalSummaries.TryBuild(request)
+        ?? RevisionApprovalSummaries.TryBuild(request)
         ?? ExportApprovalSummaries.TryBuild(request);
 
     private static int CountItems(McpToolRequest request, string key)
