@@ -322,6 +322,10 @@
     <Compile Include="..\RevitMCP.Addin\Documentation\Views\ViewExtentMath.cs" Link="Documentation\Views\ViewExtentMath.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Copy between open documents: argument parsing, name clashes, rename numbering (no Revit API) -->
+    <Compile Include="..\RevitMCP.Addin\CrossDocument\CrossDocumentCopyPlanning.cs" Link="CrossDocument\CrossDocumentCopyPlanning.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- #134 view filters: rule trees, operator and value checks, requests, matching, routing, order, approval text (no Revit API) -->
     <Compile Include="..\RevitMCP.Addin\ViewFilters\ViewFilterRules.cs" Link="ViewFilters\ViewFilterRules.cs" />
     <Compile Include="..\RevitMCP.Addin\ViewFilters\ViewFilterRequests.cs" Link="ViewFilters\ViewFilterRequests.cs" />

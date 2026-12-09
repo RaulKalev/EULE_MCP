@@ -78,6 +78,14 @@ To work beside the user instead of in their document, open your own local: `revi
 (a background `<central>_<user>_mcp.rvt`, never activated), then pass `document=<its title>` on every call, check out
 what you edit (`revit_get_ownership`, `revit_checkout_elements`), sync, `revit_relinquish` and `revit_close_document`.
 
+## Copying from another project or the template
+
+`revit_copy_from_document` (after `revit_preview_copy_from_document`, `documents` group, see
+[`docs/copy-between-documents.md`](docs/copy-between-documents.md)) copies drafting views, legends, schedules, types and
+elements from another open document (`sourceDocument`) into the target. Same-name views arrive as `Name 2`; same-name types
+use the target's (`ifTypeExists=useTarget`) unless asked to `rename` (system types only) or `fail`. Read
+`typesWithSameName` in the preview before copying.
+
 ## Linking IFC and RVT models
 
 `revit_link_models` (after `revit_preview_link_models`, `documents` group, see [`docs/link-operations.md`](docs/link-operations.md))

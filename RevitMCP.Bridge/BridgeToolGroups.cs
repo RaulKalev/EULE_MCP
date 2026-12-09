@@ -31,7 +31,7 @@ public static class BridgeToolGroups
         ["cad"] = "DWG/CAD imports, overrides and placement from CAD",
         ["pages"] = "Model pages: publish a generated HTML report as a local page whose rows select elements in Revit, show live parameter values and can be edited",
         ["memory"] = "Shared memory: list, review page, forget, weekly consolidation (recall and remember are in core)",
-        ["documents"] = "Open documents: open your own local copy, close, activate, worksets, ownership/checkout/relinquish, reload latest, link DWG files into views, reload/remove DWG/IFC/RVT links, link visibility, save and sync with central",
+        ["documents"] = "Open documents: open your own local copy, close, activate, worksets, ownership/checkout/relinquish, reload latest, link DWG files into views, reload/remove DWG/IFC/RVT links, link visibility, save and sync with central, copy views, types and elements from another open project or template",
         ["autonomy"] = "Checkpoints, Revit model warnings, what changed since a checkpoint (change diff) and rollback; plans (one approval for several write steps); jobs the connector runs by itself",
         ["skills"] = "Skill builder and skill runs",
         ["office"] = "Configuration, files, Excel, standards lookup, delivery checks, monthly usage report",
@@ -143,6 +143,8 @@ public static class BridgeToolGroups
             "revit_open_document", "revit_close_document", "revit_list_worksets", "revit_preview_set_workset", "revit_set_workset",
             "revit_get_ownership", "revit_checkout_elements", "revit_relinquish", "revit_reload_latest"
         }),
+        // Copy between open documents: "preview" contains "view".
+        ("documents", new[] { "revit_preview_copy_from_document", "revit_copy_from_document" }),
         ("pages", new[] { "revit_publish_page", "revit_list_pages", "revit_remove_page" }),
         ("autonomy", new[]
         {

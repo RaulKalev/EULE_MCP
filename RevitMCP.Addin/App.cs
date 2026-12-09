@@ -487,6 +487,7 @@ public class App : IExternalApplication
             handler.RegisterTool(new RevitMCP.Addin.Tools.CheckAnnotationOverlapsTool()); // #141
             handler.RegisterTool(new RevitMCP.Addin.Tools.GetTitleBlockValuesTool()); // #142
             RevitMCP.Addin.Tools.ViewFilters.ViewFilterToolRegistration.Register(handler); // #134 view filters
+            RevitMCP.Addin.Tools.CrossDocument.CrossDocumentToolRegistration.Register(handler); // copy views, types and elements between open documents
             RevitMCP.Addin.Tools.FilledRegions.FilledRegionToolRegistration.Register(handler); // #135 filled regions
             RevitMCP.Addin.Tools.LineStyles.LineStyleToolRegistration.Register(handler); // line styles (project and family documents)
             RevitMCP.Addin.Tools.Patterns.PatternToolRegistration.Register(handler); // line and fill patterns (project and family documents)
