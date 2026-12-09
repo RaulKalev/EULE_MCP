@@ -120,14 +120,25 @@ internal sealed class ToolDiscoveryTools(ToolCatalogRegistry registry)
                 inputSchema = p.InputSchema
             });
         }
+        var didYouMean = unknown.ToDictionary(n => n, DidYouMean);
         return JsonSerializer.Serialize(new
         {
             success = unknown.Count == 0,
             tools,
             unknown = unknown.Count > 0 ? unknown : null,
-            hint = unknown.Count > 0 ? "Unknown names — find tools with revit_tools_search." : null
+            didYouMean = unknown.Count > 0 ? didYouMean : null,
+            hint = unknown.Count > 0
+                ? "Unknown names. Several add-in names are reached through one connector tool (deleting elements is revit_delete target=elements); didYouMean lists the closest tools, revit_tools_search finds more."
+                : null
         });
     }
+
+    /// <summary>The tools an unknown name most likely meant: its words searched as an intent (#179: an add-in name such as delete_elements finds revit_delete).</summary>
+    private List<string> DidYouMean(string name) =>
+        ToolSearchIndex.Search(registry.Entries, (name ?? string.Empty).Replace('_', ' '), null, 3)
+            .Where(e => !NotDispatchable.Contains(e.Name))
+            .Select(e => e.Name)
+            .ToList();
 
     [McpServerTool(Name = "revit_tools_call"),
      Description("Run any connector tool by name with its arguments, also tools this session does not advertise (find them with revit_tools_search, see their schema with revit_tools_describe). Behaves exactly like calling the tool directly: write tools still need approval in Revit and act on the live model.")]
@@ -141,7 +152,11 @@ internal sealed class ToolDiscoveryTools(ToolCatalogRegistry registry)
             return Error($"'{name}' is a discovery tool — call it directly.");
         var tool = registry.Get(name);
         if (tool == null)
-            return Error($"Unknown tool '{name}'. Find tools with revit_tools_search.");
+        {
+            var near = DidYouMean(name);
+            return Error($"Unknown tool '{name}'." + (near.Count > 0 ? $" Closest: {string.Join(", ", near)}." : string.Empty) +
+                         " Find tools with revit_tools_search.");
+        }
 
         var dict = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         if (arguments is { ValueKind: JsonValueKind.Object } obj)

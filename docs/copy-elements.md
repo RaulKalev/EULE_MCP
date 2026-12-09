@@ -35,6 +35,7 @@ and family types are not "copied" by a translation — they are duplicated with 
 | `useSelection` | `true` copies the current Revit selection instead of `elementIds` (not both) |
 | `deltaXmm`, `deltaYmm`, `deltaZmm` | Translation along the model axes, in mm. An omitted axis is zero |
 | `deltaRightMm`, `deltaUpMm` | Translation along a view's right and up, in mm. Not mixed with the model-axis deltas |
+| `translations` | Several copies in one call (#179): `[{deltaXmm, deltaYmm, deltaZmm} \| {deltaRightMm, deltaUpMm}, ...]`, one entry per copy, at most 500 entries and 5000 copies (elements x entries). Replaces the single deltas above |
 | `targetViewId` | Destination view. Omitted: view-specific elements stay in their owner view, model elements stay in the model |
 | `sourceViewId` | For model elements: the view they are copied from when `targetViewId` is given, and the view whose axes `deltaRightMm`/`deltaUpMm` follow |
 | `atomic` | `true` (default) — sets are copied together and any refusal undoes everything. `false` — element by element |
@@ -42,6 +43,34 @@ and family types are not "copied" by a translation — they are duplicated with 
 
 A translation of zero is allowed: the copies land on their originals, and Revit warns about
 identical instances in the same place. Across views it is the normal case.
+
+### Several places at once: `translations`
+
+```json
+{
+  "elementIds": [2104417],
+  "translations": [ { "deltaXmm": 1200 }, { "deltaXmm": 2400 }, { "deltaXmm": 1200, "deltaYmm": -600 } ]
+}
+```
+
+Every element is copied once per entry, and every entry is planned and checked exactly like a single copy. All of them run
+in one transaction, so the whole call is one undo; `atomic=true` undoes every copy when any is refused. Each entry uses one
+set of axes, but entries may differ. The answer is shaped per translation instead of per element:
+
+```json
+{
+  "translationCount": 3, "elementCount": 1, "copied": 3,
+  "translations": [
+    { "index": 0, "translationMm": { "x": 1200, "y": 0, "z": 0 }, "copied": 1,
+      "copies": [ { "sourceId": 2104417, "copyId": 2110031, "mapping": "Position" } ], "newElementIds": [2110031] }
+  ],
+  "newElementIds": [2110031, 2110040, 2110049],
+  "problems": []
+}
+```
+
+`problems` lists only the copies that did not go through (translation index, element, status, reason), at most 200. The
+preview answers the same way, with `canCopy`, `blocked` and `wouldCreate` per translation.
 
 ## Which Revit operation is used
 

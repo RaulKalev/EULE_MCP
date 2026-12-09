@@ -35,7 +35,7 @@ public static class ToolSearchIndex
         ["mõõt"] = ["dimension"], ["kaabel"] = ["cable"], ["juhe"] = ["wire"], ["seade"] = ["device"], ["seadmed"] = ["device"],
         ["tulekahju"] = ["fire", "alarm"], ["ats"] = ["fire", "alarm"], ["andur"] = ["detector", "device"], ["silmus"] = ["loop", "circuit"],
         ["parameeter"] = ["parameter"], ["parameetrid"] = ["parameter"], ["link"] = ["linked"], ["lingitud"] = ["linked"],
-        ["kokkupõrge"] = ["clash"], ["koopia"] = ["duplicate"], ["kustuta"] = ["delete"], ["nimeta"] = ["rename"],
+        ["kokkupõrge"] = ["clash"], ["koopia"] = ["duplicate"], ["kustuta"] = ["delete"], ["eemalda"] = ["delete"], ["elemendid"] = ["element"], ["elemendi"] = ["element"], ["nimeta"] = ["rename"],
         ["loop"] = ["circuit"], ["circuits"] = ["circuit"], ["panels"] = ["panel"], ["rooms"] = ["room"], ["sheets"] = ["sheet"],
         ["views"] = ["view"], ["tags"] = ["tag"], ["devices"] = ["device"], ["elements"] = ["element"], ["parameters"] = ["parameter"],
         ["levels"] = ["level"], ["wires"] = ["wire"], ["cables"] = ["cable"], ["clashes"] = ["clash"], ["spaces"] = ["space", "room"],
@@ -69,13 +69,18 @@ public static class ToolSearchIndex
         if (terms.Count == 0) return 0;
         var nameTokens = tool.Name.ToLowerInvariant().Split('_');
         var name = tool.Name.ToLowerInvariant();
+        // The tool's verb: the word after "revit_" (after "revit_preview_" for a preview). A query's verb is more telling
+        // than a noun every other tool shares: "delete elements" means revit_delete, not a tool named *_elements (#179).
+        var verbAt = nameTokens.Length > 2 && nameTokens[1] == "preview" ? 2 : 1;
+        var verb = nameTokens.Length > verbAt ? nameTokens[verbAt] : string.Empty;
         var description = tool.Description.ToLowerInvariant();
         double score = 0;
         var hits = 0;
         foreach (var t in terms)
         {
             var s = 0.0;
-            if (nameTokens.Contains(t)) s += 3;
+            if (t == verb && t.Length > 2) s += 5;
+            else if (nameTokens.Contains(t)) s += 3;
             else if (nameTokens.Any(n => SameStem(n, t))) s += 2.5;   // clash ~ clashes, detect ~ detection
             else if (name.Contains(t)) s += 2;
             if (string.Equals(tool.Group, t, StringComparison.OrdinalIgnoreCase)) s += 2;

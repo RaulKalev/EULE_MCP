@@ -137,3 +137,29 @@ without; for the copy, a second open project.
 | Elements | `revit_edit_filled_regions` | Approval | "Change its type" / "Reshape it" | Id kept / `idMap` | Yes | One Undo | A reshape replaces the element; plans refuse it |
 | Elements | `revit_preview_set_filled_region_types` | RO | "Preview making this type red" | `changes`, `affectedRegions.byView` | N/A | N/A | Every region of the type |
 | Elements | `revit_set_filled_region_types` | Approval | "Make a green copy of this type" | `newTypeIds`, changes | Yes | One Undo | Type edit changes all its regions |
+
+## 62. Line and Arc Workflow (issue #179)
+
+Drafting view with a few detail lines, one joined chain, a detail arc and a detail ellipse.
+
+1. `revit_preview_create_curves` with `{shape:'halfEllipse', center:{x:0,y:0}, radiusX:100, radiusY:50}`: `valid`,
+   `radiusXMm` 100, `radiusYMm` 50, `sweepDeg` 180. `revit_create_curves` draws one `DetailEllipse`; selecting it in Revit
+   shows a half ellipse 200 mm wide and 50 mm high above the centre. Undo removes it.
+2. The same with `kind=model, plane:'xz'` and a `z` on the centre draws a vertical model ellipse. A whole ellipse (no angles)
+   draws one closed element.
+3. `revit_preview_copy_elements elementIds=[<the ellipse>] translations=[{deltaXmm:500},{deltaXmm:1000},{deltaXmm:1500}]`:
+   3 translations, `canCopy` 1 each, `wouldCreate` 3. `revit_copy_elements` with the same arguments: one approval, three
+   copies at 500 mm spacing, `translations[i].copies` names each copy id, one Undo removes all three.
+4. `translations` together with `deltaXmm` is refused before Revit is asked. `atomic=true` with one bad translation
+   (off the view plane in a section, via `targetViewId`) copies nothing.
+5. `revit_set_line_geometry lines=[{elementId:<arc>, lineStyle:'<a style>'}]`: only the style changes, and `before`/`after`
+   show the arc's centre, radius and angles. Then `{elementId:<arc>, radius:<other>}` keeps the centre and angles;
+   `{elementId:<arc>, startAngleDeg:0, endAngleDeg:360}` makes it a circle.
+6. `{elementId:<ellipse>, radiusY:25, rotationDeg:90}` turns and flattens the ellipse in place; its id is unchanged and a
+   dimension to it survives.
+7. `{elementId:<a joined line>, deltaXmm:100}` moves only that line; its neighbours stay. `{elementId:<arc>, x1:..}` is
+   skipped with "this is arc, not a straight line".
+8. `revit_set_parameter builtInParameter=BUILDING_CURVE_GSTYLE value=<style name>` on a detail line: `changes[0].newValue` is
+   the style name, not an empty string.
+9. `revit_tools_search query="delete elements"` lists `revit_delete` in the top three; `revit_tools_describe
+   names=["revit_delete_elements"]` answers `unknown` with `didYouMean` naming `revit_delete`.

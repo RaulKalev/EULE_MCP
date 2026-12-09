@@ -83,6 +83,9 @@ internal static class CopyElementsExecutor
         if (elementIds.Count > CopyElementsMath.MaxElements)
             return Fail(request, $"The selection holds {elementIds.Count} elements; the limit is {CopyElementsMath.MaxElements} per request.");
 
+        if (copyRequest.Translations.Count > 0)
+            return MultiCopy.Execute(request, doc, copyRequest, elementIds, apply, sw, cancellationToken);
+
         var warnings = new List<string>();
         var (items, batches) = CopyElementsService.Plan(doc, copyRequest, elementIds);
         var blocked = items.Count(item => item.IsFailure);
@@ -166,14 +169,22 @@ internal static class CopyElementsExecutor
         Document doc, CopyRequest copyRequest, List<CopyItem> items, List<CopyBatch> batches,
         List<string> warnings, CancellationToken cancellationToken, out string? note)
     {
+        CopyRunResult? run = null;
+        TrialRun(doc, () => run = CopyElementsService.Execute(doc, items, batches, copyRequest.Atomic, cancellationToken), warnings, out note);
+        return run;
+    }
+
+    /// <summary>Runs <paramref name="body"/> in a transaction that is always rolled back; false when it could not run or Revit refused.</summary>
+    internal static bool TrialRun(Document doc, Action body, List<string> warnings, out string? note)
+    {
         note = null;
         if (doc.IsReadOnly || doc.IsModifiable)
         {
             note = "No trial run: the document is read-only or has an open transaction. Only the static checks ran.";
-            return null;
+            return false;
         }
 
-        CopyRunResult? run = null;
+        var ran = false;
         using var transaction = new Transaction(doc, "Revit MCP - Copy Elements (preview, rolled back)");
         try
         {
@@ -181,12 +192,13 @@ internal static class CopyElementsExecutor
             if (transaction.Start() != TransactionStatus.Started)
             {
                 note = "No trial run: Revit did not start a transaction. Only the static checks ran.";
-                return null;
+                return false;
             }
 
             try
             {
-                run = CopyElementsService.Execute(doc, items, batches, copyRequest.Atomic, cancellationToken);
+                body();
+                ran = true;
             }
             catch (CopyBatchAbortedException ex)
             {
@@ -210,7 +222,7 @@ internal static class CopyElementsExecutor
 
         note ??= "Trial run rolled back: the model is unchanged. Warnings Revit raises only on commit (for example " +
                  "identical instances in the same place) appear when the copy is really made.";
-        return run;
+        return ran;
     }
 
     // ── Copy ─────────────────────────────────────────────────────────────────
@@ -309,7 +321,7 @@ internal static class CopyElementsExecutor
 
     // ── Shaping ──────────────────────────────────────────────────────────────
 
-    private static object DescribeBatch(CopyBatch batch) => new
+    internal static object DescribeBatch(CopyBatch batch) => new
     {
         operation = batch.Operation,
         revitCall = batch.Operation == CopyOperation.View
@@ -362,7 +374,7 @@ internal static class CopyElementsExecutor
             .OrderByDescending(group => group.Count())
             .ToDictionary(group => group.Key, group => group.Count());
 
-    private static object? Point(PointMm? point) => point.HasValue
+    internal static object? Point(PointMm? point) => point.HasValue
         ? new
         {
             x = MoveElementsMath.Round(point.Value.X),
@@ -370,6 +382,220 @@ internal static class CopyElementsExecutor
             z = MoveElementsMath.Round(point.Value.Z)
         }
         : null;
+
+    private static McpToolResult Fail(McpToolRequest request, string message) =>
+        new() { RequestId = request.RequestId, Success = false, Message = message };
+}
+
+/// <summary>
+/// revit_copy_elements with <c>translations</c> (#179): the same elements copied once per translation, all in one
+/// transaction and one undo. Each translation is planned and checked exactly like a single copy; the results come
+/// back per translation.
+/// </summary>
+internal static class MultiCopy
+{
+    private sealed class Run
+    {
+        public int Index { get; init; }
+        public CopyRequest Request { get; init; } = null!;
+        public List<CopyItem> Items { get; init; } = null!;
+        public List<CopyBatch> Batches { get; init; } = null!;
+        public CopyRunResult? Result { get; set; }
+        public int Blocked => Items.Count(item => item.IsFailure);
+    }
+
+    public static McpToolResult Execute(
+        McpToolRequest request, Document doc, CopyRequest copyRequest, List<long> elementIds, bool apply,
+        Stopwatch sw, CancellationToken cancellationToken)
+    {
+        if ((long)elementIds.Count * copyRequest.Translations.Count > CopyElementsMath.MaxCopies)
+            return Fail(request, $"{elementIds.Count} element(s) times {copyRequest.Translations.Count} translation(s) is more than " +
+                                 $"{CopyElementsMath.MaxCopies} copies per call. Split the translations over several calls.");
+
+        var warnings = new List<string>();
+        var runs = copyRequest.Translations
+            .Select((t, i) =>
+            {
+                var single = copyRequest.WithTranslation(t);
+                var (items, batches) = CopyElementsService.Plan(doc, single, elementIds);
+                return new Run { Index = i, Request = single, Items = items, Batches = batches };
+            })
+            .ToList();
+
+        foreach (var run in runs)
+        {
+            if (run.Batches.Any(b => b.Error == null && b.TranslationMm is { Length: < MoveElementsMath.NegligibleMoveMm } && !b.CrossView))
+                warnings.Add($"translations[{run.Index}] is zero: those copies land exactly on their originals.");
+        }
+
+        var blocked = runs.Sum(run => run.Blocked);
+        var rejected = CopyElementsMath.ShouldRollBack(copyRequest.Atomic, blocked);
+        return apply
+            ? Copy(request, doc, copyRequest, runs, blocked, rejected, warnings, sw, cancellationToken)
+            : Preview(request, doc, copyRequest, runs, blocked, rejected, warnings, sw, cancellationToken);
+    }
+
+    private static McpToolResult Preview(
+        McpToolRequest request, Document doc, CopyRequest copyRequest, List<Run> runs, int blocked, bool rejected,
+        List<string> warnings, Stopwatch sw, CancellationToken cancellationToken)
+    {
+        var dryRun = ToolArguments.GetBool(request.Arguments, "dryRun", true);
+        string? trialNote;
+        var trial = false;
+        if (!dryRun)
+            trialNote = "dryRun=false: only the static checks ran, Revit was not asked to try the copies.";
+        else if (rejected)
+            trialNote = "No trial run: atomic=true and some copies cannot be made, so the request would be rejected as a whole.";
+        else if (!runs.Any(run => run.Items.Any(item => item.CanCopy)))
+            trialNote = "No trial run: nothing can be copied.";
+        else
+            trial = CopyElementsExecutor.TrialRun(doc, () =>
+            {
+                foreach (var run in runs)
+                    run.Result = CopyElementsService.Execute(doc, run.Items, run.Batches, copyRequest.Atomic, cancellationToken);
+            }, warnings, out trialNote);
+
+        // The trial copies were rolled back: report what would happen, not the ids they briefly had.
+        foreach (var item in runs.SelectMany(run => run.Items).Where(item => item.Status == CopyStatus.Copied))
+            item.Status = CopyStatus.Ready;
+
+        var total = runs.Sum(run => run.Items.Count);
+        var ready = runs.Sum(run => run.Items.Count(item => item.Status == CopyStatus.Ready));
+        var failures = runs.Sum(run => run.Blocked);
+        var created = runs.Sum(run => run.Result?.Created.Count ?? 0);
+        sw.Stop();
+        return new McpToolResult
+        {
+            RequestId = request.RequestId,
+            Success = true,
+            Message = $"Preview: {ready} of {total} copies ({runs[0].Items.Count} element(s) x {runs.Count} translation(s)) would be made" +
+                      $"{(failures > 0 ? $", {failures} cannot" : string.Empty)}" +
+                      $"{(trial ? $"; Revit would create {created} element(s)" : string.Empty)}." +
+                      (failures > 0 && copyRequest.Atomic ? " With atomic=true the whole request would be rejected." : string.Empty),
+            Data = new
+            {
+                translationCount = runs.Count,
+                elementCount = runs[0].Items.Count,
+                total,
+                canCopy = ready,
+                blocked = failures,
+                atomic = copyRequest.Atomic,
+                trialRun = trial,
+                trialNote,
+                wouldCreate = trial ? created : (int?)null,
+                translations = runs.Select(run => new
+                {
+                    index = run.Index,
+                    translationMm = CopyElementsExecutor.Point(run.Batches.FirstOrDefault(b => b.TranslationMm != null)?.TranslationMm),
+                    canCopy = run.Items.Count(item => item.Status == CopyStatus.Ready),
+                    blocked = run.Blocked,
+                    wouldCreate = trial ? run.Result?.Created.Count : null
+                }).ToList(),
+                problems = Problems(runs)
+            },
+            Warnings = warnings,
+            DurationMs = sw.ElapsedMilliseconds
+        };
+    }
+
+    private static McpToolResult Copy(
+        McpToolRequest request, Document doc, CopyRequest copyRequest, List<Run> runs, int blocked, bool rejected,
+        List<string> warnings, Stopwatch sw, CancellationToken cancellationToken)
+    {
+        if (rejected)
+        {
+            foreach (var item in runs.SelectMany(run => run.Items).Where(item => item.CanCopy))
+                item.Status = CopyStatus.NotAttempted;
+            sw.Stop();
+            return Result(request, copyRequest, runs, warnings, sw, false,
+                $"Nothing was copied: atomic=true and {blocked} of {runs.Sum(run => run.Items.Count)} copies cannot be made. " +
+                "Fix or drop them, or pass atomic=false to make the rest.", null);
+        }
+        if (!runs.Any(run => run.Items.Any(item => item.CanCopy)))
+        {
+            sw.Stop();
+            return Result(request, copyRequest, runs, warnings, sw, false, "Nothing was copied: none of the copies can be made as requested.", null);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var (txSuccess, diagnostics) = RevitTransactionRunner.Run(doc, "Revit MCP - Copy Elements", () =>
+        {
+            foreach (var run in runs)
+                run.Result = CopyElementsService.Execute(doc, run.Items, run.Batches, copyRequest.Atomic, cancellationToken);
+        });
+
+        if (!txSuccess)
+        {
+            foreach (var run in runs)
+            {
+                run.Result = null;
+                foreach (var item in run.Items.Where(item => item.Status == CopyStatus.Copied))
+                {
+                    item.Status = CopyStatus.RolledBack;
+                    item.Copy = null;
+                    item.Mapping = null;
+                }
+                foreach (var item in run.Items.Where(item => item.CanCopy && item.Status == CopyStatus.Ready))
+                    item.Status = CopyStatus.NotAttempted;
+            }
+            warnings.AddRange(diagnostics.ToErrorLines());
+            sw.Stop();
+            return Result(request, copyRequest, runs, warnings, sw, false,
+                copyRequest.Atomic
+                    ? "Rolled back: atomic=true and Revit refused a copy, so nothing was created. The model is unchanged."
+                    : "The transaction did not commit, so no copy was created. The model is unchanged.", diagnostics);
+        }
+
+        warnings.AddRange(diagnostics.FailureMessages);
+        var copied = runs.Sum(run => run.Items.Count(item => item.Status == CopyStatus.Copied));
+        var failed = runs.Sum(run => run.Blocked);
+        var created = runs.Sum(run => run.Result?.Created.Count ?? 0);
+        sw.Stop();
+        return Result(request, copyRequest, runs, warnings, sw, copied > 0,
+            $"Made {copied} of {runs.Sum(run => run.Items.Count)} copies ({runs[0].Items.Count} element(s) x {runs.Count} translation(s)); " +
+            $"Revit created {created} new element(s){(failed > 0 ? $"; {failed} could not be made" : string.Empty)}. One undo.", diagnostics);
+    }
+
+    private static McpToolResult Result(
+        McpToolRequest request, CopyRequest copyRequest, List<Run> runs, List<string> warnings, Stopwatch sw, bool success,
+        string message, TransactionDiagnostics? diagnostics) => new()
+    {
+        RequestId = request.RequestId,
+        Success = success,
+        Message = message,
+        Data = new
+        {
+            translationCount = runs.Count,
+            elementCount = runs[0].Items.Count,
+            copied = runs.Sum(run => run.Items.Count(item => item.Status == CopyStatus.Copied)),
+            failed = runs.Sum(run => run.Blocked),
+            atomic = copyRequest.Atomic,
+            translations = runs.Select(run => new
+            {
+                index = run.Index,
+                translationMm = CopyElementsExecutor.Point(run.Batches.FirstOrDefault(b => b.TranslationMm != null)?.TranslationMm),
+                copied = run.Items.Count(item => item.Status == CopyStatus.Copied),
+                failed = run.Blocked,
+                copies = run.Items.Where(item => item.Copy != null)
+                    .Select(item => new { sourceId = item.ElementId, copyId = item.Copy!.Id, mapping = item.Mapping })
+                    .ToList(),
+                newElementIds = run.Result?.Created.Select(c => c.Id).ToList() ?? new List<long>()
+            }).ToList(),
+            newElementIds = runs.SelectMany(run => run.Result?.Created.Select(c => c.Id) ?? Enumerable.Empty<long>()).ToList(),
+            problems = Problems(runs),
+            transaction = diagnostics
+        },
+        Warnings = warnings,
+        DurationMs = sw.ElapsedMilliseconds
+    };
+
+    /// <summary>Only the copies that did not go through, with the translation they belong to: the list stays short.</summary>
+    private static List<object> Problems(List<Run> runs) =>
+        runs.SelectMany(run => run.Items
+                .Where(item => item.IsFailure || item.Status is CopyStatus.RolledBack or CopyStatus.NotAttempted)
+                .Select(item => (object)new { translation = run.Index, elementId = item.ElementId, status = item.Status, reason = item.Reason }))
+            .Take(200)
+            .ToList();
 
     private static McpToolResult Fail(McpToolRequest request, string message) =>
         new() { RequestId = request.RequestId, Success = false, Message = message };

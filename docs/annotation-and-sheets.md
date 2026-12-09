@@ -31,9 +31,23 @@ plan, or crop the view), for a 3D view, and when the line does not show, for exa
 
 ## Lines in place: `revit_set_line_geometry`, `revit_create_rectangle`
 
-`revit_set_line_geometry` moves the endpoints of straight detail and model lines. Ids stay, so tags and dimensions stay,
-and a size fix needs no delete. A missing `z1`/`z2` keeps the point on the line's sketch plane. Each line succeeds or is
-skipped with its reason (`not a straight line`, `pinned`, off the plane, too short).
+`revit_set_line_geometry` changes detail and model curves in place. Ids stay, so tags and dimensions stay, and a size fix
+needs no delete. Each entry of `lines` is one of:
+
+| Entry | Does |
+|---|---|
+| `{elementId, x1, y1, x2, y2, z1?, z2?}` | Sets a straight line's endpoints. A missing `z1`/`z2` keeps the point on the line's sketch plane |
+| `{elementId, deltaXmm, deltaYmm, deltaZmm?}` | Moves any curve (line, arc, circle, ellipse, spline) in its plane. Joined neighbours are not dragged along, so it works where `revit_move_elements` stops at joined lines (#179) |
+| `{elementId, center?, radius?, startAngleDeg?, endAngleDeg?}` | Reshapes an arc or circle; what is left out stays. `0, 360` closes it; a closed circle opens only with both angles |
+| `{elementId, center?, radiusX?, radiusY?, rotationDeg?, startAngleDeg?, endAngleDeg?}` | The same for an ellipse or part ellipse (`DetailEllipse`). Start and end are parameter angles from its own x axis, whose direction is `rotationDeg` |
+| `{elementId}` with a `lineStyle` | Changes only the line style |
+
+Angles are degrees counter-clockwise from the sketch plane's x axis (model x in a plan or drafting view); `center` is in
+model mm like the endpoints. Any entry may carry its own `lineStyle`, which wins over the call's. Every result carries the
+curve's `before` and `after` geometry (kind, centre, radius or radii, rotation, angles, endpoints, length), so a call that
+only sets the style also reads an arc's current values. An entry is skipped with its reason when its form does not fit
+the element (endpoints on an arc, a radius on a line), when it is pinned, when a point or the move leaves the sketch plane,
+or when the result would be below Revit's short curve tolerance.
 
 `revit_create_rectangle` draws 4 detail lines from `{minX, minY, maxX, maxY}` or `{center, width, height, rotationDeg}`,
 with optional centred text and `asGroup=true`. In a plan, drafting view, legend or sheet the coordinates are model (sheet)
@@ -42,10 +56,10 @@ response's `coordinateFrame` says which (`modelXY`, `viewRightUp`).
 
 Both need approval, and Direct Edit allows them.
 
-## Arcs, circles and polylines: `revit_create_curves`, `revit_preview_create_curves`
+## Arcs, circles, ellipses and polylines: `revit_create_curves`, `revit_preview_create_curves`
 
 `revit_create_lines` still draws straight segments and is unchanged. `revit_create_curves` draws native Revit curves
-(`Line`, `Arc`, a full-circle `Arc`) as detail or model curves; `revit_preview_create_curves` (read-only, same arguments)
+(`Line`, `Arc`, a full-circle `Arc`, `Ellipse`) as detail or model curves; `revit_preview_create_curves` (read-only, same arguments)
 validates and counts without touching the model. Arguments: `curves` (array), `kind` = `detail` (default) or `model`,
 `viewId` (detail; default the active view), `lineStyle` (all entries; an entry may name its own), `document`.
 
@@ -55,11 +69,13 @@ validates and counts without touching the model. Arguments: `curves` (array), `k
 | `arc` by centre | `center {x, y[, z]}`, `radius`, `startAngleDeg`, and `endAngleDeg` (counter-clockwise) or `sweepDeg` (negative = clockwise) |
 | `arc` by points | `start`, `through`, `end` as `{x, y[, z]}` or `[x, y[, z]]` |
 | `circle` | `center`, `radius` |
+| `ellipse` | `center`, `radiusX`, `radiusY`, optional `rotationDeg` (direction of its own x axis). No angles: the whole ellipse. `startAngleDeg` with `endAngleDeg` or `sweepDeg`: a part ellipse; these are parameter angles (point = centre + radiusX cos t x' + radiusY sin t y'), so `0` to `180` is the half on its +y side |
+| `halfEllipse` | `center`, `radiusX`, `radiusY`, optional `rotationDeg`: the `0`-`180` half, the hop over a crossing cable (a 200 x 50 mm hop is `radiusX: 100, radiusY: 50`) |
 | `polyline` | `points` (at least 2), optional `closed` |
 
 Coordinates. Detail curves use the view-plane x, y of `revit_create_rectangle` (model x, y in a plan, drafting view or
 sheet; along the view's right and up in a section or elevation). A `z` on a detail entry is rejected, not projected, so
-every curve lies in the view's sketch plane. Model curves use x, y, z; centre arcs and circles lie in `plane`
+every curve lies in the view's sketch plane. Model curves use x, y, z; centre arcs, circles and ellipses lie in `plane`
 `xy` (default), `xz` or `yz` through the centre, angles measured from the plane's first axis (x, x, y). Each model curve
 gets its own sketch plane.
 
@@ -70,7 +86,8 @@ Validation, per entry (the other entries still draw): collinear or repeated thre
 360 or more (use `circle`), segments, arcs and radii below Revit's short curve tolerance, a repeated closing point, off-plane
 points of a closed polyline, `z` on a detail curve, non-finite numbers, unknown shapes. A missing line style is a warning
 and the curves keep the default style. The result lists, per entry, `status` (`valid`/`created`/`error`), `error`,
-`curveCount`, `lengthMm`, `sweepDeg`, `radiusMm`, `center`, `lineStyle` and `elementIds`. Requires approval; one transaction,
+`curveCount`, `lengthMm`, `sweepDeg`, `radiusMm` (ellipses: `radiusXMm`, `radiusYMm`), `center`, `lineStyle` and
+`elementIds`. An ellipse with equal radii may come back from Revit as an arc. Requires approval; one transaction,
 one undo.
 
 ## Text notes: `revit_set_text_notes`, `revit_get_text_notes`, `revit_check_annotation_overlaps`
