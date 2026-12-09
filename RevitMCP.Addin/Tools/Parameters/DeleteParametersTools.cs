@@ -16,7 +16,7 @@ public sealed class PreviewDeleteParametersTool : IRevitMcpTool
 
     public string Description =>
         "Previews revit_delete_parameters without changing the model. Same arguments. Per parameter: action (delete | " +
-        "not_found | ambiguous | duplicate), binding, categories, elementsWithValue (elements whose value would be lost), " +
+        "not_found | ambiguous | duplicate), method (deleteParameter | removeBinding for a shared one), binding, categories, elementsWithValue (elements whose value would be lost), " +
         "schedules and view filters that use it; ready is false when anything is refused (then nothing is deleted).";
 
     public ToolPermission Permission => ToolPermission.ReadOnly;
@@ -32,8 +32,10 @@ public sealed class DeleteParametersTool : IRevitMcpTool, IApprovalSummaryTool, 
     public string Name => "revit_delete_parameters";
 
     public string Description =>
-        "DESTRUCTIVE: permanently deletes project parameters (Manage > Project Parameters > Remove): the binding, the " +
-        "parameter and every element's value of it; schedule columns and view filter rules that use it go too. Always " +
+        "DESTRUCTIVE: permanently removes project parameters like Manage > Project Parameters > Remove, with every " +
+        "element's value of them. A project (non-shared) parameter is deleted, with the schedule columns and view filter " +
+        "rules that use it; a shared parameter only loses its project binding (method=removeBinding), so it stays in the " +
+        "project and in the families that carry it. Always " +
         "requires manual approval, which Direct Edit does not bypass. parameters: up to 50 names, shared-parameter GUIDs " +
         "or parameterElementIds (as revit_list_project_parameters gives them). An unknown or ambiguous name refuses the " +
         "call, and then nothing is deleted. Built-in and family parameters are out of scope; the shared parameter file is " +
@@ -182,6 +184,7 @@ internal static class DeleteParametersExecutor
                 guid = row?.Guid,
                 isShared = row?.IsShared,
                 binding = row == null ? null : row.IsInstance ? "instance" : "type",
+                method = row == null ? null : MethodOf(row),
                 categories = row?.Categories,
                 elementsWithValue = usage?.ElementsWithValue,
                 elementsScanned = usage?.ElementsScanned,
@@ -218,7 +221,9 @@ internal static class DeleteParametersExecutor
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var row = planned.Rows[item];
-                if (row.ParameterElementId is long elementId)
+                // A shared parameter loses only its project binding, as Manage > Project Parameters > Remove does: deleting
+                // its SharedParameterElement would purge it from the whole project, families that carry it included.
+                if (!row.IsShared && row.ParameterElementId is long elementId)
                 {
                     var removed = doc.Delete(new ElementId(elementId));
                     deletedElementCount += removed?.Count ?? 0;
@@ -269,6 +274,9 @@ internal static class DeleteParametersExecutor
                $"Values on {usages.Sum(u => u.ElementsWithValue)} element(s) are lost; used in {usages.Sum(u => u.Schedules.Count)} schedule(s) " +
                $"and {usages.Sum(u => u.Filters.Count)} view filter(s).{refused} Manual approval required.";
     }
+
+    /// <summary>removeBinding for a shared parameter (it stays in the project and its families), deleteParameter otherwise.</summary>
+    private static string MethodOf(BindingRow row) => row.IsShared || row.ParameterElementId == null ? "removeBinding" : "deleteParameter";
 
     private static McpToolResult Fail(McpToolRequest request, string message) => new()
     {

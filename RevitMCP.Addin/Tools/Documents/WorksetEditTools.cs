@@ -429,18 +429,19 @@ internal static class WorksetVisibilityExecutor
             foreach (var view in plan.Views)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // One sub-transaction per view: a view Revit refuses half-way is rolled back whole, never left half-changed.
+                using var sub = new SubTransaction(plan.Doc);
+                sub.Start();
                 try
                 {
                     foreach (var workset in plan.Worksets) view.SetWorksetVisibility(workset.Id, value);
+                    sub.Commit();
                     changed.Add(view.Id.Value);
                 }
-                catch (Autodesk.Revit.Exceptions.ArgumentException ex)
+                catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ArgumentException or Autodesk.Revit.Exceptions.InvalidOperationException)
                 {
                     // A view type without workset visibility (a schedule, a sheet): reported, the others go on.
-                    skipped.Add(new { viewId = view.Id.Value, viewName = view.Name, reason = ex.Message });
-                }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
-                {
+                    sub.RollBack();
                     skipped.Add(new { viewId = view.Id.Value, viewName = view.Name, reason = ex.Message });
                 }
             }

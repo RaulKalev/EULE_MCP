@@ -209,12 +209,18 @@ refused as `not_found`. Two parameters with the same name (a shared and a projec
 GUID or id. Any `not_found` or `ambiguous` entry refuses the whole call, and then nothing is deleted.
 
 The preview lists, per parameter, its binding and categories, `elementsWithValue` (elements of the bound categories
-whose value would be lost; an empty text counts as no value), and the schedules and view filters that use it. Revit
-removes those schedule fields and filter rules with the parameter. Tags and labels in families that show it are not
-counted: they turn blank.
+whose value would be lost; an empty text counts as no value), the schedules and view filters that use it, and
+`method`:
 
-`revit_delete_parameters` deletes the `ParameterElement` (or `SharedParameterElement`) like Manage > Project
-Parameters > Remove, in one transaction; Undo in Revit restores it with its values. The shared parameter file is never
+- `deleteParameter` for a project (non-shared) parameter: its `ParameterElement` is deleted, like Manage > Project
+  Parameters > Remove, and Revit removes the schedule fields and filter rules that use it.
+- `removeBinding` for a shared parameter: only the project binding is removed (`ParameterBindings.Remove`), as the
+  Remove button does. Its `SharedParameterElement` stays, so families that carry the same shared parameter keep it;
+  deleting that element would purge the parameter from the whole project. Schedules and filters that use it are
+  listed so they can be checked afterwards.
+
+Tags and labels in families that show the parameter are not counted. Everything runs in one transaction; Undo in Revit
+restores it with its values. The shared parameter file is never
 changed. It is destructive: always manual approval (Direct Edit does not bypass it), never covered by a plan, and it
 re-reads its targets by name when it runs (`IApprovalRevalidatesTargets`), like the other deletes.
 

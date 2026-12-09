@@ -106,7 +106,7 @@ internal sealed partial class RevitMcpTools
     }
 
     [McpServerTool(Name = "revit_preview_delete_parameters", ReadOnly = true),
-     Description("Previews revit_delete_parameters without changing the model. Same arguments. Per parameter: action (delete | not_found | ambiguous | duplicate), binding, categories, how many values would be lost, and the schedules and view filters that use it; ready is false when anything is refused, and then nothing would be deleted.")]
+     Description("Previews revit_delete_parameters without changing the model. Same arguments. Per parameter: action (delete | not_found | ambiguous | duplicate), method (deleteParameter, or removeBinding for a shared one), binding, categories, how many values would be lost, and the schedules and view filters that use it; ready is false when anything is refused, and then nothing would be deleted.")]
     public async Task<string> PreviewDeleteParameters(
         [Description(ParameterSelectorsDescription)] string[] parameters,
         [Description(DocumentArgDescription)] string? document = null,
@@ -117,7 +117,7 @@ internal sealed partial class RevitMcpTools
     }
 
     [McpServerTool(Name = "revit_delete_parameters", Destructive = true),
-     Description("DESTRUCTIVE: permanently deletes project parameters (Manage > Project Parameters > Remove): the binding, the parameter and all of its values; schedule columns and view filter rules that use it go too. Always requires manual approval in Revit, which Direct Edit does not bypass. An unknown or ambiguous name refuses the call, and then nothing is deleted. Built-in and family parameters are out of scope; the shared parameter file is never changed. One undo step. Run revit_preview_delete_parameters first and show the user its list.")]
+     Description("DESTRUCTIVE: permanently removes project parameters like Manage > Project Parameters > Remove, with all of their values. A project (non-shared) parameter is deleted, with the schedule columns and view filter rules that use it; a shared parameter only loses its project binding, so it stays in the project and in the families that carry it. Always requires manual approval in Revit, which Direct Edit does not bypass. An unknown or ambiguous name refuses the call, and then nothing is deleted. Built-in and family parameters are out of scope; the shared parameter file is never changed. One undo step. Run revit_preview_delete_parameters first and show the user its list.")]
     public async Task<string> DeleteParameters(
         [Description(ParameterSelectorsDescription)] string[] parameters,
         [Description(DocumentArgDescription)] string? document = null,

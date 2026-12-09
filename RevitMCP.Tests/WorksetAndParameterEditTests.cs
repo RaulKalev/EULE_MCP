@@ -210,6 +210,16 @@ public class WorksetAndParameterEditTests
         Assert.Equal(PlanToolKind.Modifies, PlanToolClassification.Classify("revit_delete_parameters"));
     }
 
+    [Fact]
+    public void A_shared_parameter_only_loses_its_binding()
+    {
+        // Deleting a SharedParameterElement purges it from the whole project, families included (PR 182 review).
+        var source = File.ReadAllText(ToolSourceScan.AddinClasses.Value.First(c => c.Class == "DeleteParametersExecutor").File);
+        Assert.Contains("if (!row.IsShared && row.ParameterElementId is long elementId)", source);
+        Assert.Contains("doc.ParameterBindings.Remove(row.Definition)", source);
+        Assert.Contains("removeBinding", source);
+    }
+
     [Theory]
     [InlineData("revit_create_worksets", PlanToolKind.Creates)]
     [InlineData("revit_rename_worksets", PlanToolKind.Modifies)]
