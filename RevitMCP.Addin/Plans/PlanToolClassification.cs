@@ -32,6 +32,8 @@ public static class PlanToolClassification
         "revit_link_models", "revit_link_operation_run",
         // Copying view filters creates the filters in the target (#134).
         "revit_copy_view_filters",
+        // Copying from another document creates views, types and elements in the target.
+        "revit_copy_from_document",
         // #135: a reshape creates a replacement region; a type spec can duplicate a type.
         "revit_edit_filled_regions", "revit_set_filled_region_types",
         // A style the document does not have is created.
