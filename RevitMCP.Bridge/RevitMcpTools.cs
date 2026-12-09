@@ -5065,14 +5065,22 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         return FormatResult(result);
     }
 
+    private const string FamilyIdsRenameDescription =
+        "families only: loadable family IDs (a family type or instance ID picks its family)";
+
+    private const string FamilyCategoryRenameDescription =
+        "families only: category name of the families, e.g. 'Lighting Fixtures'";
+
     [McpServerTool(Name = "revit_preview_rename", ReadOnly = true),
-     Description("Previews view/sheet renames WITHOUT changes. mode=FindReplace|PrefixSuffix|Template|RegexFindReplace (params: find/replace, prefix/suffix, template with {Name}). entity=views: viewIds/viewTypes/nameFilter. entity=sheets: sheetIds/nameFilter/numberFilter + target (Name|Number|Both). target=Parameter with parameterName renames a parameter value instead (views and sheets).")]
+     Description("Previews view/sheet/family renames WITHOUT changes. mode=FindReplace|PrefixSuffix|Template|RegexFindReplace (params: find/replace, prefix/suffix, template with {Name}). entity=views: viewIds/viewTypes/nameFilter. entity=sheets: sheetIds/nameFilter/numberFilter + target (Name|Number|Both). entity=families: familyIds/familyCategory/nameFilter (loadable families; a type or instance id picks its family). target=Parameter with parameterName renames a parameter value instead (views and sheets).")]
     public async Task<string> PreviewRename(
-        [Description("What to rename: views | sheets")] string entity,
+        [Description("What to rename: views | sheets | families")] string entity,
         [Description("Rename mode: FindReplace|PrefixSuffix|Template|RegexFindReplace")] string mode,
         [Description("views only: view element IDs")] long[]? viewIds = null,
         [Description("views only: filter by view types")] string[]? viewTypes = null,
         [Description("sheets only: sheet element IDs")] long[]? sheetIds = null,
+        [Description(FamilyIdsRenameDescription)] long[]? familyIds = null,
+        [Description(FamilyCategoryRenameDescription)] string? familyCategory = null,
         [Description("Field to change: Name (default), Number or Both (sheets), or Parameter (views and sheets, with parameterName)")] string target = "Name",
         [Description("target=Parameter: the writable text parameter to rename")] string? parameterName = null,
         [Description("sheets only: filter by number substring")] string? numberFilter = null,
@@ -5110,7 +5118,18 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             sheetArgs["document"] = document ?? string.Empty;
             return FormatResult(await pipeClient.SendAsync("revit_preview_rename_sheets", sheetArgs, cancellationToken));
         }
-        return FormatBridgeError($"Invalid entity '{entity}'. Expected: views or sheets.");
+        if (e == "families")
+        {
+            var familyArgs = new Dictionary<string, object?>
+            {
+                ["mode"] = mode, ["familyIds"] = familyIds ?? [], ["familyCategory"] = familyCategory ?? "",
+                ["nameFilter"] = nameFilter ?? "", ["find"] = find ?? "", ["replace"] = replace ?? "",
+                ["prefix"] = prefix ?? "", ["suffix"] = suffix ?? "", ["template"] = template ?? ""
+            };
+            familyArgs["document"] = document ?? string.Empty;
+            return FormatResult(await pipeClient.SendAsync("revit_preview_rename_families", familyArgs, cancellationToken));
+        }
+        return FormatBridgeError($"Invalid entity '{entity}'. Expected: views, sheets or families.");
     }
 
     // ── View / Sheet / Documentation — Phase 3 Write ─────────────────────────
@@ -5352,13 +5371,15 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_rename"),
-     Description("Renames views/sheets. Requires approval. Run revit_preview_rename first. mode=FindReplace|PrefixSuffix|Template|RegexFindReplace. entity=views: viewIds or viewTypes+nameFilter. entity=sheets: target (Name|Number|Both), sheetIds/nameFilter/numberFilter. target=Parameter with parameterName renames a parameter value instead (views and sheets).")]
+     Description("Renames views/sheets/families. Requires approval. Run revit_preview_rename first. mode=FindReplace|PrefixSuffix|Template|RegexFindReplace. entity=views: viewIds or viewTypes+nameFilter. entity=sheets: target (Name|Number|Both), sheetIds/nameFilter/numberFilter. entity=families: familyIds/familyCategory/nameFilter; all or nothing, names may swap, a taken or invalid name is reported and left; the .rfa file is not renamed (family types: revit_edit_family_types newName). target=Parameter with parameterName renames a parameter value instead (views and sheets).")]
     public async Task<string> Rename(
-        [Description("What to rename: views | sheets")] string entity,
+        [Description("What to rename: views | sheets | families")] string entity,
         [Description("Rename mode")] string mode,
         [Description("views only: view element IDs")] long[]? viewIds = null,
         [Description("views only: filter by view types")] string[]? viewTypes = null,
         [Description("sheets only: sheet element IDs")] long[]? sheetIds = null,
+        [Description(FamilyIdsRenameDescription)] long[]? familyIds = null,
+        [Description(FamilyCategoryRenameDescription)] string? familyCategory = null,
         [Description("Field to change: Name (default), Number or Both (sheets), or Parameter (views and sheets, with parameterName)")] string target = "Name",
         [Description("target=Parameter: the writable text parameter to rename")] string? parameterName = null,
         [Description("sheets only: filter by number substring")] string? numberFilter = null,
@@ -5396,7 +5417,18 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             sheetArgs["document"] = document ?? string.Empty;
             return FormatResult(await pipeClient.SendAsync("revit_rename_sheets", sheetArgs, cancellationToken));
         }
-        return FormatBridgeError($"Invalid entity '{entity}'. Expected: views or sheets.");
+        if (e == "families")
+        {
+            var familyArgs = new Dictionary<string, object?>
+            {
+                ["mode"] = mode, ["familyIds"] = familyIds ?? [], ["familyCategory"] = familyCategory ?? "",
+                ["nameFilter"] = nameFilter ?? "", ["find"] = find ?? "", ["replace"] = replace ?? "",
+                ["prefix"] = prefix ?? "", ["suffix"] = suffix ?? "", ["template"] = template ?? ""
+            };
+            familyArgs["document"] = document ?? string.Empty;
+            return FormatResult(await pipeClient.SendAsync("revit_rename_families", familyArgs, cancellationToken));
+        }
+        return FormatBridgeError($"Invalid entity '{entity}'. Expected: views, sheets or families.");
     }
 
     // ── View / Sheet / Documentation — Phase 4 Destructive ───────────────────
