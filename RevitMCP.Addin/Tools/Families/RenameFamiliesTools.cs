@@ -199,6 +199,15 @@ internal static class RenameFamiliesExecutor
             families = new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>();
         }
 
+        if (ids.Length == 0)
+        {
+            // In-place families are Family elements too; rename one only when it is named by id.
+            var all = families.ToList();
+            var inPlace = all.Count(f => f.IsInPlace);
+            if (inPlace > 0)
+                warnings.Add($"{inPlace} in-place famil{(inPlace == 1 ? "y was" : "ies were")} left out; name one in familyIds to rename it.");
+            families = all.Where(f => !f.IsInPlace);
+        }
         if (category.Length > 0)
             families = families.Where(f => string.Equals(f.FamilyCategory?.Name, category, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrEmpty(nameFilter))

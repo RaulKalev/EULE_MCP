@@ -170,7 +170,9 @@ internal static class RoomTagExecutor
         if (toTag.Count == 0)
         {
             sw.Stop();
-            return Result(request, false, $"Nothing to tag: {skipped.Count} {kindName} skipped.", plan, kind, tagType, toTag, skipped, warnings, null, sw.ElapsedMilliseconds);
+            // A repeat call where everything is already tagged is not a failure.
+            var allTagged = skipped.Count > 0 && skipped.All(t => t.Skip == "already tagged in this view" || t.Skip == "listed twice");
+            return Result(request, allTagged, $"Nothing to tag: {skipped.Count} {kindName} skipped{(allTagged ? " (already tagged in this view)" : string.Empty)}.", plan, kind, tagType, toTag, skipped, warnings, null, sw.ElapsedMilliseconds);
         }
 
         var (success, diagnostics) = RevitTransactionRunner.Run(doc, "Revit MCP - Place Room Tags", () =>
@@ -182,8 +184,16 @@ internal static class RoomTagExecutor
                 {
                     var tag = Create(doc, plan, target);
                     if (tag == null) { target.Error = "Revit did not create the tag."; continue; }
-                    if (tag.GetTypeId() != tagType.Id) tag.ChangeTypeId(tagType.Id);
+                    // The tag exists from here on: report it, and turn a later refusal into a warning.
                     target.TagId = tag.Id.Value;
+                    if (tag.GetTypeId() != tagType.Id)
+                    {
+                        try { tag.ChangeTypeId(tagType.Id); }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            warnings.Add($"Tag {tag.Id.Value}: Revit kept its default type instead of '{typeLabel}' ({ex.Message}).");
+                        }
+                    }
                     Finish(tag, target, options, warnings);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

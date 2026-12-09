@@ -43,6 +43,9 @@ be active.
 | `orientation` | `horizontal`, `vertical` or `model`. Left out: the tag's own |
 | `skipAlreadyTagged` | Default `true`: an element the view already has a tag for is skipped |
 
+A repeat call where every target is already tagged succeeds with "nothing to tag". A tag Revit created but whose type,
+leader or orientation it then refused stays in the model and is reported with its id and a warning.
+
 Skipped with a reason, never forced: already tagged in this view, unplaced (no location), on another level than the
 floor plan (a linked room counts as on the view's level when the levels' elevations differ by less than 10 mm), an
 area of another area scheme. Linked spaces and areas cannot be tagged (Revit has no API for that). Section views are
@@ -87,7 +90,8 @@ the other fields and dimensions are still written. One transaction, one undo.
 | `nameFilter` | A substring of the family name (case-insensitive) |
 | `mode` | `FindReplace`, `PrefixSuffix`, `Template` (`{Name}` is the current name; a template without it gives a fixed name), `RegexFindReplace` |
 
-At least one of `familyIds`, `familyCategory`, `nameFilter` is needed. Family names are compared ignoring case, as Revit
+At least one of `familyIds`, `familyCategory`, `nameFilter` is needed. In-place families are left out of
+`familyCategory` and `nameFilter` selections (with a warning); name one in `familyIds` to rename it. Family names are compared ignoring case, as Revit
 does. A family is left as it is and reported when its new name is taken by a family that keeps its name, when two
 families of the batch would get the same name, when the name has a character Revit refuses (`\ : { } [ ] | ; < > ? `` ` `` ~`)
 or leading/trailing spaces, or when another user has borrowed it. Names may swap within one call: the tool renames
