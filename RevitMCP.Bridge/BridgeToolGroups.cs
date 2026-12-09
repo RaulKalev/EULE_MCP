@@ -72,6 +72,7 @@ public static class BridgeToolGroups
             "revit_list_families", "revit_preview_load_family", "revit_load_family", "revit_reload_family",
             "revit_preview_purge_unused", "revit_purge_unused", "revit_list_project_parameters", "revit_list_shared_parameters",
             "revit_preview_create_parameters", "revit_create_parameters", "revit_bind_parameter_categories",
+            "revit_preview_delete_parameters", "revit_delete_parameters",
             // One value per element (#165)
             "revit_preview_set_parameter_values", "revit_set_parameter_values",
             // Change the type of existing instances (#159)
@@ -141,6 +142,8 @@ public static class BridgeToolGroups
             "revit_request_link_cancel", "revit_reconcile_link_operation",
             "revit_sync_with_central",
             "revit_open_document", "revit_close_document", "revit_list_worksets", "revit_preview_set_workset", "revit_set_workset",
+            "revit_preview_create_worksets", "revit_create_worksets", "revit_preview_rename_worksets", "revit_rename_worksets",
+            "revit_preview_set_workset_visibility", "revit_set_workset_visibility",
             "revit_get_ownership", "revit_checkout_elements", "revit_relinquish", "revit_reload_latest"
         }),
         ("pages", new[] { "revit_publish_page", "revit_list_pages", "revit_remove_page" }),
