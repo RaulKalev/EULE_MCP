@@ -133,6 +133,38 @@ public static class ViewTemplateRequestParser
         return result;
     }
 
+    /// <summary>Reads revit_set_view_category_visibility's views [{view, hideCategories?, showCategories?}].</summary>
+    public static List<ViewCategoryVisibilityEdit> ReadViewVisibilityEdits(IReadOnlyDictionary<string, object?> args, string key, List<string> errors)
+    {
+        var result = new List<ViewCategoryVisibilityEdit>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var index = 0;
+        foreach (var item in Items(args, key, errors))
+        {
+            var source = $"{key}[{index++}]";
+            if (item == null) continue;
+            var view = Text(item["view"] ?? item["viewId"] ?? item["id"]);
+            if (view.Length == 0) { errors.Add($"{source} needs view: a view name or id."); continue; }
+            if (!seen.Add(view)) { errors.Add($"{source}: the view '{view}' is listed twice; put all its changes in one item."); continue; }
+
+            var before = errors.Count;
+            var edit = new ViewCategoryVisibilityEdit { Source = source, View = view };
+            edit.HideCategories.AddRange(Strings(item["hideCategories"], source + ".hideCategories", errors));
+            edit.ShowCategories.AddRange(Strings(item["showCategories"], source + ".showCategories", errors));
+            foreach (var both in edit.HideCategories.Intersect(edit.ShowCategories, StringComparer.OrdinalIgnoreCase))
+                errors.Add($"{source}: '{both}' is in both hideCategories and showCategories.");
+            if (errors.Count != before) continue;
+            if (edit.HideCategories.Count == 0 && edit.ShowCategories.Count == 0)
+            {
+                errors.Add($"{source} ('{view}') gives nothing to change: hideCategories or showCategories.");
+                continue;
+            }
+            result.Add(edit);
+        }
+        if (result.Count > MaxTemplates) errors.Add($"{result.Count} views were given; at most {MaxTemplates} per call.");
+        return result;
+    }
+
     /// <summary>Reads revit_create_view_templates' templates [{name, fromView? | duplicateFrom?, edits…}].</summary>
     public static List<ViewTemplateCreateSpec> ReadCreates(IReadOnlyDictionary<string, object?> args, string key, List<string> errors)
     {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevitMCP.Addin.Documentation.Placement;
+using RevitMCP.Addin.Documentation.Viewports;
 using RevitMCP.Addin.Documents;
 using RevitMCP.Addin.Interfaces;
 using RevitMCP.Core.Models;
@@ -47,6 +48,19 @@ public class PreviewPlaceViewsOnSheetsTool : IRevitMcpTool
                 RequestId = request.RequestId,
                 Success = false,
                 Message = "PlaceViews mode requires sheetIds or allSheets=true."
+            });
+
+        // Placement options (xMm/yMm, viewportType, alignTo): resolved here so a bad one shows before placing.
+        var placementProblems = new List<string>();
+        var placement = ViewportPlacementOptions.Read(doc, request.Arguments, placementProblems);
+        if (placementProblems.Count > 0)
+            return Task.FromResult(new McpToolResult
+            {
+                RequestId = request.RequestId,
+                Success = false,
+                Status = "invalid_arguments",
+                Message = $"Placement options: {string.Join(" ", placementProblems)}",
+                Errors = placementProblems
             });
 
         // Build view→sheet reverse map so we can report which sheet a view is already on
@@ -161,6 +175,7 @@ public class PreviewPlaceViewsOnSheetsTool : IRevitMcpTool
             Data = new
             {
                 toPlace    = matched,
+                placement  = placement.Describe(),
                 unmatched,
                 skipped    = skippedIds.Length,
                 proposals  = proposals.Select(p => new
@@ -298,6 +313,7 @@ public class PreviewPlaceViewsOnSheetsTool : IRevitMcpTool
             Data = new
             {
                 matchMode = PlaceViewsMatchingService.ModePlaceViews,
+                placement = ViewportPlacementOptions.Read(doc, request.Arguments, new List<string>()).Describe(),
                 selectedSheets = sheets.Count,
                 selectedViews = targetViewIds.Distinct().Count(),
                 matched,
