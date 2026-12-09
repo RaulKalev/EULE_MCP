@@ -23,6 +23,7 @@ public static class CrossDocumentCodes
     public const string TargetViewNotFound = "target_view_not_found";
     public const string ViewsIncompatible = "views_incompatible";
     public const string DuplicateTypesAborted = "duplicate_types_aborted";
+    public const string TargetNotEditable = "target_not_editable";
 }
 
 /// <summary>What to do when the target already has a view or a type of the same name.</summary>

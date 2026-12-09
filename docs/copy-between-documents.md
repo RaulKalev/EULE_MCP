@@ -48,7 +48,9 @@ This is the usual failure point, so the rule is fixed and reported.
 **Views.** A view clashes only with a view of the same view type and the same name (case ignored). With `ifViewExists=rename`
 (default) the target's view stays as it is and the copy arrives as `Name 2` (then `Name 3`…, the way Revit numbers copies).
 The target's own view is parked under a temporary name for the moment the copy arrives and gets its name back in the same
-transaction, so Revit never has to pick a name itself. `skip` leaves the target's view alone and copies nothing; `fail`
+transaction, so Revit never has to pick a name itself. Because of that, `rename` edits the target's own view or type for a moment:
+in a workshared target it must be editable by you (the preview refuses it with `target_not_editable` when another user owns
+it), and under an approved plan that element counts as modified, so put it in the plan's envelope. `skip` leaves the target's view alone and copies nothing; `fail`
 refuses the item.
 
 **Types named in `types`.** A type clashes with a target type of the same API class, category and name (case ignored), and
@@ -94,6 +96,7 @@ One transaction in the target, one Undo. The source document is only read.
 | `element_not_found`, `element_not_copyable` | An element id is missing, or is a view or a type |
 | `target_view_required`, `target_view_not_found`, `views_incompatible` | View-specific elements need a matching `targetView` |
 | `duplicate_types_aborted` | `ifTypeExists=fail` stopped a copy that would bring along a same-name type |
+| `target_not_editable` | `rename` would park a target view or type that another user owns or that is out of date with central |
 | `revit_refused` | Revit refused the copy; the reason is Revit's |
 
 ## Testing in Revit

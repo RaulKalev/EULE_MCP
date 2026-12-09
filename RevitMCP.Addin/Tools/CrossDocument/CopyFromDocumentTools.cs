@@ -241,6 +241,7 @@ internal static class CopyFromDocumentExecutor
             case CrossDocumentActions.CopyRenamed:
                 item.TargetName = CrossDocumentCopyPlanning.UniqueName(match.Found.Name, sameType);
                 item.Notes.Add($"'{doc.Title}' has a {match.Found.ViewType} '{clash!.Name}' (id {clash.Id}); it stays, and the copy arrives as '{item.TargetName}'.");
+                ParkingCheck(doc, item, clash.Id, clash.Name, reference);
                 break;
             case CrossDocumentActions.Skip:
                 item.SkipCode = CrossDocumentCodes.ViewNameExists;
@@ -287,6 +288,7 @@ internal static class CopyFromDocumentExecutor
             case CrossDocumentActions.CopyRenamed:
                 item.TargetName = CrossDocumentCopyPlanning.UniqueName(match.Found.Name, CrossDocumentCopyPlanning.NamesOfKind(match.Found, targetTypes));
                 item.Notes.Add($"'{doc.Title}' has '{clash!.Label}' (id {clash.Id}); it stays as it is, and the source's arrives as '{item.TargetName}'.");
+                ParkingCheck(doc, item, clash.Id, clash.Label, reference);
                 break;
             case CrossDocumentActions.UseTarget:
                 item.TargetName = clash!.Name;
@@ -298,6 +300,18 @@ internal static class CopyFromDocumentExecutor
                 break;
         }
         return item;
+    }
+
+    /// <summary>
+    /// rename parks the target's own element of that name for a moment, so it must be editable by this user: in a
+    /// workshared target, refuse up front when another user owns it rather than let Revit refuse mid-copy.
+    /// </summary>
+    private static void ParkingCheck(Document doc, Item item, long existingId, string existingName, string reference)
+    {
+        if (OwnershipReader.EditProblem(doc, new ElementId(existingId), out _) is not { } problem) return;
+        item.Issues.Add(new ViewFilterIssue(CrossDocumentCodes.TargetNotEditable,
+            $"rename briefly renames the target's own '{existingName}' (id {existingId}), and it is {problem}. Check it out, or use skip or useTarget.",
+            reference, "ownership", existingName));
     }
 
     private static IEnumerable<Item> PlanElements(Document sourceDoc, Document doc, CrossDocumentCopyRequest parsed, List<CrossDocumentViewEntry> targetViews)
