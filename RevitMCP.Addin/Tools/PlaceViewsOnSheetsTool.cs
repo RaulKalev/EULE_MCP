@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevitMCP.Addin.Documentation.Placement;
+using RevitMCP.Addin.Documentation.Viewports;
 using RevitMCP.Addin.Documents;
 using RevitMCP.Addin.Interfaces;
 using RevitMCP.Addin.Schedules;
@@ -24,6 +25,9 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
         "fuzzyThreshold (double 0-1, default 0.6), customParamName (string), " +
         "skipAlreadyPlaced (bool; default false for PlaceViews and true for other modes). " +
         "Schedule ids are placed as schedule instances (centred on the title block; one already on the sheet is skipped). " +
+        "Placement (any mode): xMm/yMm = box centre on the sheet in mm (default: sheet centre), viewportType (name or id, " +
+        "revit_list_viewport_types), alignTo (a placed viewport or view id: the new viewport lines up with it, the same " +
+        "model point at the same sheet point; alignBy=boxCenter matches box centres instead). " +
         "Use revit_preview_place_views_on_sheets first to verify proposals.";
     public ToolPermission Permission => ToolPermission.RequiresApproval;
     public ToolCategory Category => ToolCategory.Documentation;
@@ -52,6 +56,19 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
             return Task.FromResult(Fail(request, "viewIds is required."));
         if (placeViewsMode && sheetIds.Length == 0 && !allSheets)
             return Task.FromResult(Fail(request, "PlaceViews mode requires sheetIds or allSheets=true."));
+
+        // Placement options (xMm/yMm, viewportType, alignTo); none given keeps the sheet centre and default type.
+        var placementProblems = new List<string>();
+        var placement = ViewportPlacementOptions.Read(doc, request.Arguments, placementProblems);
+        if (placementProblems.Count > 0)
+            return Task.FromResult(new McpToolResult
+            {
+                RequestId = request.RequestId,
+                Success = false,
+                Status = "invalid_arguments",
+                Message = $"Nothing was placed. Placement options: {string.Join(" ", placementProblems)}",
+                Errors = placementProblems
+            });
 
         // Placed check
         var placedIds = new FilteredElementCollector(doc)
@@ -94,10 +111,11 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
                         if (placedSchedule != null) { placed++; placed_.Add(placedSchedule); }
                         continue;
                     }
-                    var center = PlacementPointResolver.GetSheetCenter(doc, targetSheet);
-                    Viewport.Create(doc, targetSheet.Id, view.Id, center);
+                    var center = placement.Center(PlacementPointResolver.GetSheetCenter(doc, targetSheet));
+                    var viewport = Viewport.Create(doc, targetSheet.Id, view.Id, center);
+                    var finalMm = placement.AfterCreate(doc, viewport, $"view {vid}", warnings);
                     placed++;
-                    placed_.Add(new { viewId = vid, viewName = view.Name, sheetId = targetSheetId, sheetNumber = targetSheet.SheetNumber });
+                    placed_.Add(new { viewId = vid, viewName = view.Name, sheetId = targetSheetId, sheetNumber = targetSheet.SheetNumber, viewportId = viewport.Id.Value, centerMm = ViewportService.Mm(finalMm) });
                 }
                 catch (Exception ex) { warnings.Add($"Failed to place view {vid}: {ex.Message}"); }
             }
@@ -145,6 +163,7 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
             return Task.FromResult(ExecutePlaceViewsMode(
                 doc,
                 request,
+                placement,
                 targetIds,
                 candidateSheets,
                 sw,
@@ -179,10 +198,11 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
                     continue;
                 }
 
-                var center = PlacementPointResolver.GetSheetCenter(doc, sheet);
-                Viewport.Create(doc, sheet.Id, view.Id, center);
+                var center = placement.Center(PlacementPointResolver.GetSheetCenter(doc, sheet));
+                var viewport = Viewport.Create(doc, sheet.Id, view.Id, center);
+                var finalMm = placement.AfterCreate(doc, viewport, $"view {p.ViewId}", warnings2);
                 placed2++;
-                placed2_.Add(new { viewId = p.ViewId, viewName = p.ViewName, sheetId = p.SheetId, sheetNumber = p.SheetNumber });
+                placed2_.Add(new { viewId = p.ViewId, viewName = p.ViewName, sheetId = p.SheetId, sheetNumber = p.SheetNumber, viewportId = viewport.Id.Value, centerMm = ViewportService.Mm(finalMm) });
             }
             catch (Exception ex)
             {
@@ -217,6 +237,7 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
     private static McpToolResult ExecutePlaceViewsMode(
         Document doc,
         McpToolRequest request,
+        ViewportPlacementOptions placement,
         long[] targetViewIds,
         IEnumerable<ViewSheet> candidateSheets,
         Stopwatch sw,
@@ -300,8 +321,10 @@ public class PlaceViewsOnSheetsTool : IRevitMcpTool
             subTransaction.Start();
             try
             {
-                var center = PlacementPointResolver.GetSheetOutlineCenter(sheet);
+                var center = placement.Center(PlacementPointResolver.GetSheetOutlineCenter(sheet));
                 var viewport = Viewport.Create(doc, sheet.Id, view.Id, center);
+                var finalMm = placement.AfterCreate(doc, viewport, $"sheet '{sheet.SheetNumber}'", warnings);
+                center = ViewportService.ToSheet(finalMm);
                 subTransaction.Commit();
                 placed++;
                 results.Add(new

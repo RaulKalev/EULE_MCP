@@ -442,6 +442,38 @@ Copy the crop region from view 12345 to views 23456 and 34567.
 - Floor, ceiling, engineering and area plans, sections, elevations, details, and 3D views are supported; other view types and templates are skipped.
 - The reference view is skipped if it also appears in `targetViewIds`.
 - Transaction name: `"Revit MCP - Set View Crop Regions"`.
+- Both tools are callable from the bridge (they were add-in only before).
+
+### 28.6 Viewports: move, type, line up across sheets
+
+**Prompts:**
+```
+List the viewport types.
+Line up the 1st floor plans on the Side, Valve and VVS sheets with the one on the ATS sheet.
+Move viewport 812346 to 420, 297 mm and give it the type without a title.
+Place view 23456 on sheet EN-102 lined up with viewport 812001.
+```
+
+**Verify:**
+- `revit_preview_set_viewports` changes nothing; `centerFrom`/`centerTo` are sheet mm; with `dryRun` it also reports `centerAfter`.
+- After `revit_set_viewports … alignTo=<ATS viewport>`, a grid intersection sits at the same sheet point on every sheet (print or overlay two sheets), with different crops and annotation crops too.
+- Different scales or a rotated viewport give a warning; legends with `alignBy=model` are refused with a pointer to `alignBy=boxCenter`.
+- An unknown type lists the valid ones; `type` takes effect (title shown/hidden).
+- `revit_place_views_on_sheets` with `xMm/yMm` puts the box centre there; with `alignTo` the new viewport is lined up; bad options place nothing.
+- One undo step; transaction name `"Revit MCP - Set viewports"`.
+
+### 28.7 Category visibility in a view
+
+**Prompts:**
+```
+Hide furniture and doors in view "1. korrus ATS".
+```
+
+**Verify:**
+- Without a template, or with a template that does not control `V/G Overrides Model`, the categories change in that view only.
+- With a template that controls it, the preview reports one problem naming the template and `revit_set_view_templates`; nothing changes.
+- Naming a view template is refused with a pointer to `revit_set_view_templates`.
+- Transaction name: `"Revit MCP - View category visibility"`.
 
 ---
 

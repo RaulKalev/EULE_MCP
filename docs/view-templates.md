@@ -74,7 +74,7 @@ Give `fromView` or `duplicateFrom`, not both. No view uses a new template until 
 | `displayStyle` | `Wireframe`, `Hidden Line`, `Shaded`, `Shaded with edges`, `Consistent Colors`, `Realistic`, `Realistic with edges`, `Textures` |
 | `include` | Template parameters the template should control: names as `revit_get_view_template` lists them, ids or `BuiltInParameter` names |
 | `exclude` | Template parameters it should not control: the views keep their own value |
-| `hideCategories`, `showCategories` | Category names, ids or `OST_` names; subcategories as `Parent: Sub` |
+| `hideCategories`, `showCategories` | Category names, ids or `OST_` names; subcategories as `Parent: Sub`. For one view instead of a template: `revit_set_view_category_visibility` ([viewports.md](viewports.md#category-visibility-in-views)) |
 | `parameters` | `{name: value}` for other parameters the template holds. A name, a `BuiltInParameter` name or the name in another case. Text, a number, `true`/`false` (Yes/No), or `null` (clear). An element value (phase, phase filter, scope box) by name or id; `none` clears it |
 
 - **Editing a template changes every view that uses it.** The preview gives `viewCount` and the first views per

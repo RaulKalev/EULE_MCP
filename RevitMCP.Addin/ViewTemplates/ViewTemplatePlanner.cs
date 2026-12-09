@@ -157,31 +157,15 @@ public static class ViewTemplatePlanner
             ControlChange(reference, controls: false);
         if (!nonControlled.SetEquals(state.NonControlled)) plan.NonControlled = nonControlled.OrderBy(i => i).ToList();
 
-        // Categories.
+        // Categories (shared with revit_set_view_category_visibility).
         if (edit.HideCategories.Count > 0 || edit.ShowCategories.Count > 0)
         {
-            var refs = state.Categories.Select(c => new NamedRef(c.Id, c.Name, c.BuiltInName)).ToList();
-            var seen = new Dictionary<long, string>();
-            foreach (var reference in edit.HideCategories) CategoryChange(reference, hide: true);
-            foreach (var reference in edit.ShowCategories) CategoryChange(reference, hide: false);
-
-            void CategoryChange(string reference, bool hide)
+            var changes = CategoryVisibilityPlanner.Plan(edit.HideCategories, edit.ShowCategories, state.Categories, label, "template",
+                state.ViewType, plan.Problems);
+            foreach (var change in changes)
             {
-                var found = Resolve(reference, refs, "category", label, plan.Problems);
-                if (found == null) return;
-                var category = state.Categories.First(c => c.Id == found.Id);
-                if (seen.TryGetValue(category.Id, out var earlier))
-                {
-                    plan.Problems.Add($"{label}: '{reference}' and '{earlier}' are the same category ('{category.Name}').");
-                    return;
-                }
-                seen[category.Id] = reference;
-                if (!category.CanHide)
-                {
-                    plan.Problems.Add($"{label}: category '{category.Name}' cannot be hidden or shown in a {state.ViewType} template.");
-                    return;
-                }
-                if (category.Hidden == hide) return;
+                var category = change.Category;
+                var hide = change.Hide;
                 (hide ? plan.Hide : plan.Show).Add(category.Id);
                 plan.Changes.Add(new ViewTemplateChange("category", category.Name, hide ? "visible" : "hidden", hide ? "hidden" : "visible"));
                 if (CategoryKindParameters.TryGetValue(category.Kind, out var tab))
@@ -263,7 +247,8 @@ public static class ViewTemplatePlanner
             : null;
 
     /// <summary>Finds a reference among <paramref name="items"/> by id, built-in name or name; a problem otherwise.</summary>
-    public static NamedRef? Resolve(string reference, IReadOnlyCollection<NamedRef> items, string what, string label, List<string> problems)
+    public static NamedRef? Resolve(string reference, IReadOnlyCollection<NamedRef> items, string what, string label, List<string> problems,
+        string owner = "template")
     {
         var match = ViewFilterRefMatcher.Match(reference, items);
         switch (match.Kind)
@@ -274,7 +259,7 @@ public static class ViewTemplatePlanner
                 problems.Add($"{label}: '{reference}' matches several {what}s: {ViewFilterRefMatcher.List(match.Candidates)}. Use the id.");
                 return null;
             default:
-                problems.Add($"{label}: '{reference}' is not a {what} of this template{Suggest(reference, items.Select(i => i.Name))}");
+                problems.Add($"{label}: '{reference}' is not a {what} of this {owner}{Suggest(reference, items.Select(i => i.Name))}");
                 return null;
         }
     }

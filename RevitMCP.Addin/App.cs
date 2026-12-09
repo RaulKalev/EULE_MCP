@@ -493,6 +493,7 @@ public class App : IExternalApplication
             RevitMCP.Addin.Tools.AnnotationTypes.AnnotationTypeToolRegistration.Register(handler); // text types and dimension types
             RevitMCP.Addin.Tools.Families.LabelFamilyToolRegistration.Register(handler); // label families (variants of a seed)
             RevitMCP.Addin.Tools.ViewTemplates.ViewTemplateToolRegistration.Register(handler); // view templates: inspect, create, edit
+            RevitMCP.Addin.Tools.Viewports.ViewportToolRegistration.Register(handler); // viewports: move, type, line up across sheets; per-view category visibility
             RevitMCP.Addin.Tools.Legends.LegendKeynoteToolRegistration.Register(handler); // legends and keynotes
             RevitMCP.Addin.Tools.Families.FamilyContentsToolRegistration.Register(handler); // read what is inside a family
             RevitMCP.Addin.Tools.ModelFamilies.ModelFamilyToolRegistration.Register(handler); // #168 model-family authoring

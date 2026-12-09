@@ -333,6 +333,11 @@
     <!-- View templates: request parsing, from/to planning, approval texts (no Revit API) -->
     <Compile Include="..\RevitMCP.Addin\ViewTemplates\ViewTemplateRequests.cs" Link="ViewTemplates\ViewTemplateRequests.cs" />
     <Compile Include="..\RevitMCP.Addin\ViewTemplates\ViewTemplatePlanner.cs" Link="ViewTemplates\ViewTemplatePlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\ViewTemplates\CategoryVisibilityPlanner.cs" Link="ViewTemplates\CategoryVisibilityPlanner.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Viewports: request parsing, alignment maths, approval text (no Revit API) -->
+    <Compile Include="..\RevitMCP.Addin\Documentation\Viewports\ViewportRequests.cs" Link="Documentation\Viewports\ViewportRequests.cs" />
   </ItemGroup>
 
   <!-- #103 Schedules: spec parsing, planner, filter-type map, placement geometry, table paging/export names,

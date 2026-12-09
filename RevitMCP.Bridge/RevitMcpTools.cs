@@ -4951,7 +4951,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     // ── View / Sheet / Documentation — Phase 2 Preview ───────────────────────
 
     [McpServerTool(Name = "revit_preview_place_views_on_sheets", ReadOnly = true),
-     Description("Previews which views would be placed on which sheets WITHOUT making changes. Required: viewIds. Optional: sheetIds, allSheets, matchMode (ExactName|Contains|Fuzzy|SheetNumberPrefix|SheetNumberSuffix|CustomParameter), fuzzyThreshold, customParamName, skipAlreadyPlaced.")]
+     Description("Previews which views would be placed on which sheets WITHOUT making changes. Required: viewIds. Optional: sheetIds, allSheets, matchMode (ExactName|Contains|Fuzzy|SheetNumberPrefix|SheetNumberSuffix|CustomParameter), fuzzyThreshold, customParamName, skipAlreadyPlaced; placement xMm/yMm, viewportType, alignTo/alignBy (resolved and echoed as placement).")]
     public async Task<string> PreviewPlaceViewsOnSheets(
         [Description("View element IDs to place")] long[] viewIds,
         [Description("Target sheet IDs (omit or use allSheets=true for all sheets)")] long[]? sheetIds = null,
@@ -4960,6 +4960,11 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description("Fuzzy similarity threshold 0-1 (default 0.6)")] double fuzzyThreshold = 0.6,
         [Description("Parameter name for CustomParameter match mode")] string? customParamName = null,
         [Description("Skip views already placed on sheets (default true)")] bool skipAlreadyPlaced = true,
+        [Description(PlacementXDescription)] double? xMm = null,
+        [Description(PlacementYDescription)] double? yMm = null,
+        [Description(PlacementTypeDescription)] string? viewportType = null,
+        [Description(PlacementAlignToDescription)] long? alignTo = null,
+        [Description(PlacementAlignByDescription)] string? alignBy = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
@@ -4973,6 +4978,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             ["customParamName"] = customParamName ?? "",
             ["skipAlreadyPlaced"] = skipAlreadyPlaced
         };
+        AddViewportPlacement(args, xMm, yMm, viewportType, alignTo, alignBy);
         args["document"] = document ?? string.Empty;
         var result = await pipeClient.SendAsync("revit_preview_place_views_on_sheets", args, cancellationToken);
         return FormatResult(result);
@@ -5112,7 +5118,8 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     [McpServerTool(Name = "revit_place_views_on_sheets"),
      Description("Places views on matched sheets. Requires approval. Required: viewIds. " +
                  "Option A (direct): targetSheetId — places ALL views on one specific sheet, no matching needed. " +
-                 "Option B (matching): same parameters as revit_preview_place_views_on_sheets. Run preview first.")]
+                 "Option B (matching): same parameters as revit_preview_place_views_on_sheets. " +
+                 "Placement: xMm/yMm (box centre, sheet mm; default sheet centre), viewportType, alignTo (line up with a placed viewport, e.g. the same floor on another discipline's sheet). Run preview first.")]
     public async Task<string> PlaceViewsOnSheets(
         [Description("View element IDs to place")] long[] viewIds,
         [Description("Direct target sheet ID — bypasses matching; all views go to this sheet")] long? targetSheetId = null,
@@ -5122,6 +5129,11 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description("Fuzzy threshold 0-1")] double fuzzyThreshold = 0.6,
         [Description("Parameter name for CustomParameter mode")] string? customParamName = null,
         [Description("Skip views already on sheets (default true)")] bool skipAlreadyPlaced = true,
+        [Description(PlacementXDescription)] double? xMm = null,
+        [Description(PlacementYDescription)] double? yMm = null,
+        [Description(PlacementTypeDescription)] string? viewportType = null,
+        [Description(PlacementAlignToDescription)] long? alignTo = null,
+        [Description(PlacementAlignByDescription)] string? alignBy = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
@@ -5132,6 +5144,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             ["matchMode"] = matchMode, ["fuzzyThreshold"] = fuzzyThreshold,
             ["customParamName"] = customParamName ?? "", ["skipAlreadyPlaced"] = skipAlreadyPlaced
         };
+        AddViewportPlacement(args, xMm, yMm, viewportType, alignTo, alignBy);
         args["document"] = document ?? string.Empty;
         var result = await pipeClient.SendAsync("revit_place_views_on_sheets", args, cancellationToken);
         return FormatResult(result);
