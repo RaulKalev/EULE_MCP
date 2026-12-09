@@ -52,6 +52,10 @@ Add the current selection to circuit 2520343.
 
 Reassign circuit 2520343 to panel "DB-L2".
 
+Take the selected devices off their circuit (they stay in the model, uncircuited).
+
+Disconnect circuit 2520343 from its panel.
+
 Change the wire type of circuit 2520343 to "XX_EN_IT_Cat6a".
 
 Set circuit parameter "Cable Type" to "XX_EN_IT_Cat6a" on circuits 2520343 and 2520353.
@@ -59,7 +63,7 @@ Set circuit parameter "Cable Type" to "XX_EN_IT_Cat6a" on circuits 2520343 and 2
 
 ### Verify per write tool
 
-For each tool (`revit_create_electrical_circuit`, `revit_add_elements_to_circuit`, `revit_reassign_circuit_panel`, `revit_change_circuit_cable_or_wire_type`, `revit_set_circuit_parameter`):
+For each tool (`revit_create_electrical_circuit`, `revit_add_elements_to_circuit`, `revit_reassign_circuit_panel`, `revit_remove_elements_from_circuit`, `revit_disconnect_circuit_panel`, `revit_change_circuit_cable_or_wire_type`, `revit_set_circuit_parameter`):
 
 1. Trigger the tool from Claude Code or Codex.
 2. Confirm response status is `"approval_required"` (not yet executed).

@@ -31,6 +31,8 @@ public static class ApprovalSummaryBuilder
             "revit_add_elements_to_circuit" => CircuitPreviewBuilder.BuildAddElements(request),
             "revit_move_elements_between_circuits" => CircuitPreviewBuilder.BuildMoveElements(request),
             "revit_reassign_circuit_panel" => CircuitPreviewBuilder.BuildReassignPanel(request),
+            "revit_remove_elements_from_circuit" => CircuitPreviewBuilder.BuildRemoveElements(request),
+            "revit_disconnect_circuit_panel" => CircuitPreviewBuilder.BuildDisconnectPanel(request),
             "revit_change_circuit_cable_or_wire_type" => CircuitPreviewBuilder.BuildChangeWireType(request),
             "revit_create_cable_type" => BuildCreateCableType(request),
             "revit_set_device_codes" => BuildSetDeviceCodes(request),

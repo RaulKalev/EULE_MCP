@@ -347,6 +347,138 @@ public static class CircuitMutationService
             moved, rejected, warnings, diag);
     }
 
+    // ── Remove elements from circuits ────────────────────────────────────
+
+    public record RemoveElementsResult(
+        bool Success,
+        string Message,
+        List<(long Id, List<long> CircuitIds)> Removed,
+        List<(long Id, string Reason)> Rejected,
+        List<long> DeletedCircuitIds,
+        List<string> Warnings,
+        TransactionDiagnostics? Diagnostics = null);
+
+    /// <summary>
+    /// Takes each element off the circuits <see cref="CircuitRemovalPlanner"/> chose for it, leaving it on no other
+    /// circuit. Each element is removed in its own sub-transaction, so one Revit refuses stays as it was. A circuit
+    /// that loses its last element is deleted by Revit; it is reported in DeletedCircuitIds.
+    /// </summary>
+    public static RemoveElementsResult RemoveFromCircuits(
+        Document doc,
+        IEnumerable<(ElementId Id, List<long> CircuitIds)> elements)
+    {
+        var removed = new List<(long Id, List<long> CircuitIds)>();
+        var rejected = new List<(long Id, string Reason)>();
+        var warnings = new List<string>();
+        var circuitNames = new Dictionary<long, string>();
+        var deleted = new List<long>();
+
+        var (success, diag) = RevitTransactionRunner.Run(doc, "Revit MCP - Remove Elements From Circuit", () =>
+        {
+            foreach (var (eid, circuitIds) in elements)
+            {
+                var element = doc.GetElement(eid);
+                if (element is not FamilyInstance fi || fi.MEPModel == null)
+                {
+                    rejected.Add((eid.Value, "Element has no MEP model."));
+                    continue;
+                }
+
+                using var sub = new SubTransaction(doc);
+                try
+                {
+                    sub.Start();
+                    var set = new ElementSet();
+                    set.Insert(element);
+                    var done = new List<long>();
+                    foreach (var circuitId in circuitIds)
+                    {
+                        if (doc.GetElement(new ElementId(circuitId)) is not ElectricalSystem circuit) continue;
+                        circuitNames[circuitId] = circuit.Name;
+                        circuit.RemoveFromCircuit(set);
+                        done.Add(circuitId);
+                    }
+                    sub.Commit();
+                    removed.Add((eid.Value, done));
+                }
+                catch (Exception ex)
+                {
+                    try { if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack(); } catch (Exception swallowed) { Swallowed.Note(swallowed); }
+                    rejected.Add((eid.Value, ex.Message));
+                }
+            }
+
+            foreach (var (circuitId, name) in circuitNames)
+                if (doc.GetElement(new ElementId(circuitId)) == null)
+                {
+                    deleted.Add(circuitId);
+                    warnings.Add($"Circuit '{name}' (id {circuitId}) had no elements left and was removed by Revit.");
+                }
+        });
+
+        if (!success)
+            return new RemoveElementsResult(false, $"Transaction failed: {diag.OriginalError}",
+                new List<(long, List<long>)>(), rejected, new List<long>(), warnings, diag);
+
+        return new RemoveElementsResult(
+            true,
+            $"Removed {removed.Count} element(s) from their circuit(s). {rejected.Count} rejected.",
+            removed, rejected, deleted, warnings, diag);
+    }
+
+    // ── Disconnect panel ─────────────────────────────────────────────────
+
+    public record DisconnectPanelResult(
+        bool Success,
+        string Message,
+        List<(long CircuitId, string OldPanel, string OldCircuitNumber)> Disconnected,
+        List<(long Id, string Reason)> Rejected,
+        TransactionDiagnostics? Diagnostics = null);
+
+    /// <summary>
+    /// Disconnects each circuit from its panel (Revit's "Disconnect Panel"): the circuit and its elements stay, the
+    /// circuit loses its panel and circuit number. One sub-transaction per circuit.
+    /// </summary>
+    public static DisconnectPanelResult DisconnectPanels(Document doc, IEnumerable<ElectricalSystem> circuits)
+    {
+        var disconnected = new List<(long, string, string)>();
+        var rejected = new List<(long Id, string Reason)>();
+
+        var (success, diag) = RevitTransactionRunner.Run(doc, "Revit MCP - Disconnect Circuit Panel", () =>
+        {
+            foreach (var circuit in circuits)
+            {
+                var id = circuit.Id.Value;
+                var oldPanel = CircuitDtoBuilder.TryGetPanel(circuit)?.Name ?? "(none)";
+                var oldNumber = circuit.CircuitNumber ?? "";
+                using var sub = new SubTransaction(doc);
+                try
+                {
+                    sub.Start();
+                    circuit.DisconnectPanel();
+                    sub.Commit();
+                    if (CircuitDtoBuilder.TryGetPanel(circuit) != null)
+                        rejected.Add((id, "Revit kept the panel after DisconnectPanel."));
+                    else
+                        disconnected.Add((id, oldPanel, oldNumber));
+                }
+                catch (Exception ex)
+                {
+                    try { if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack(); } catch (Exception swallowed) { Swallowed.Note(swallowed); }
+                    rejected.Add((id, ex.Message));
+                }
+            }
+        });
+
+        if (!success)
+            return new DisconnectPanelResult(false, $"Transaction failed: {diag.OriginalError}",
+                new List<(long, string, string)>(), rejected, diag);
+
+        return new DisconnectPanelResult(true,
+            $"Disconnected {disconnected.Count} circuit(s) from their panel. {rejected.Count} rejected.",
+            disconnected, rejected, diag);
+    }
+
     // ── Reassign panel ───────────────────────────────────────────────────
 
     public static ReassignPanelResult ReassignPanel(
