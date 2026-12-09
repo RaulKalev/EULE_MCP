@@ -18,6 +18,8 @@ tool takes `document` (a title or path from `revit_list_open_documents`; empty =
 | `revit_preview_create_parameters` | Read-only | What creating each requested parameter would do |
 | `revit_create_parameters` | Requires approval | Create project parameters (from the shared file, or project-only) and bind them to categories |
 | `revit_bind_parameter_categories` | Requires approval | Add or remove categories on an existing binding |
+| `revit_preview_delete_parameters` | Read-only | What deleting project parameters would remove: values lost, schedules and view filters that use them |
+| `revit_delete_parameters` | **Destructive**, manual approval | Delete project parameters (binding, parameter and all values), one undo step |
 
 Family *types* (duplicate, rename, set type parameters) have their own tools: see [`family-types.md`](family-types.md).
 
@@ -193,6 +195,34 @@ Project Parameters as a **shared** parameter with a GUID; the result says so. Th
 
 `name` or `guid`. The binding kind and group stay. Removing the last category is refused; removing a category drops the
 parameter's values on that category's elements.
+
+### Delete
+
+```json
+{ "tool": "revit_preview_delete_parameters", "arguments": { "parameters": ["AI-TEST Text"] } }
+{ "tool": "revit_delete_parameters",         "arguments": { "parameters": ["AI-TEST Text"] } }
+```
+
+`parameters` takes up to 50 names, shared-parameter GUIDs or `parameterElementId`s, as `revit_list_project_parameters`
+gives them. Only parameters bound in Manage > Project Parameters can be deleted; built-in and family parameters are
+refused as `not_found`. Two parameters with the same name (a shared and a project one, say) are `ambiguous`: pass the
+GUID or id. Any `not_found` or `ambiguous` entry refuses the whole call, and then nothing is deleted.
+
+The preview lists, per parameter, its binding and categories, `elementsWithValue` (elements of the bound categories
+whose value would be lost; an empty text counts as no value), the schedules and view filters that use it, and
+`method`:
+
+- `deleteParameter` for a project (non-shared) parameter: its `ParameterElement` is deleted, like Manage > Project
+  Parameters > Remove, and Revit removes the schedule fields and filter rules that use it.
+- `removeBinding` for a shared parameter: only the project binding is removed (`ParameterBindings.Remove`), as the
+  Remove button does. Its `SharedParameterElement` stays, so families that carry the same shared parameter keep it;
+  deleting that element would purge the parameter from the whole project. Schedules and filters that use it are
+  listed so they can be checked afterwards.
+
+Tags and labels in families that show the parameter are not counted. Everything runs in one transaction; Undo in Revit
+restores it with its values. The shared parameter file is never
+changed. It is destructive: always manual approval (Direct Edit does not bypass it), never covered by a plan, and it
+re-reads its targets by name when it runs (`IApprovalRevalidatesTargets`), like the other deletes.
 
 ## Notes
 

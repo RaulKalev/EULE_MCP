@@ -398,4 +398,9 @@
     <Compile Include="..\RevitMCP.Addin\Keynotes\KeynoteLogic.cs" Link="Keynotes\KeynoteLogic.cs" />
     <Compile Include="..\RevitMCP.Addin\Editing\ChangeElementTypePlanning.cs" Link="Editing\ChangeElementTypePlanning.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Workset create/rename/visibility and project parameter delete planning (no Revit API) -->
+    <Compile Include="..\RevitMCP.Addin\Worksets\WorksetEditPlanner.cs" Link="Worksets\WorksetEditPlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\Parameters\ParameterDeletePlanner.cs" Link="Parameters\ParameterDeletePlanner.cs" />
+  </ItemGroup>
 </Project>

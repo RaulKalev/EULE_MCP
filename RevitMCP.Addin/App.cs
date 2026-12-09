@@ -89,6 +89,12 @@ public class App : IExternalApplication
             handler.RegisterTool(new ListWorksetsTool());
             handler.RegisterTool(new PreviewSetWorksetTool());
             handler.RegisterTool(new SetWorksetTool());
+            handler.RegisterTool(new PreviewCreateWorksetsTool());
+            handler.RegisterTool(new CreateWorksetsTool());
+            handler.RegisterTool(new PreviewRenameWorksetsTool());
+            handler.RegisterTool(new RenameWorksetsTool());
+            handler.RegisterTool(new PreviewSetWorksetVisibilityTool());
+            handler.RegisterTool(new SetWorksetVisibilityTool());
             handler.RegisterTool(new GetOwnershipTool());
             handler.RegisterTool(new CheckoutElementsTool());
             handler.RegisterTool(new RelinquishTool());

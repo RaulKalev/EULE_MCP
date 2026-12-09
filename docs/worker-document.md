@@ -17,6 +17,12 @@ All in the `documents` group; every one takes `document` (title or path) except 
 | `revit_list_worksets` | read-only | User worksets: id, name, owner, open, editable, default, active; `countElements` |
 | `revit_preview_set_workset` | read-only | What `revit_set_workset` would move or skip |
 | `revit_set_workset` | approval | Sets the active workset and/or moves elements to a workset |
+| `revit_preview_create_worksets` | read-only | What `revit_create_worksets` would create, skip or refuse |
+| `revit_create_worksets` | approval | Creates user worksets, optionally hidden in all views by default |
+| `revit_preview_rename_worksets` | read-only | What `revit_rename_worksets` would rename or refuse |
+| `revit_rename_worksets` | approval | Renames user worksets |
+| `revit_preview_set_workset_visibility` | read-only | Current workset visibility per view, and the views that would be skipped |
+| `revit_set_workset_visibility` | approval | Hides or shows worksets in views or view templates; sets 'Visible in all views' |
 | `revit_get_ownership` | read-only | Checkout status of elements and worksets, creator, last changed by, newer in central |
 | `revit_checkout_elements` | approval | Borrows elements; reports what others own and who |
 | `revit_relinquish` | approval | Gives elements / worksets back without syncing |
@@ -64,6 +70,29 @@ never sent to another window. The pin ends with the session, so a new session st
 - Refused when the same file, or the agent's own `_mcp` local of the same central, is already open (status
   `document_already_open`, with its title to use instead), or when the active document has an open transaction.
   The user's own local of the same central being open is the normal case and is not refused.
+
+## Creating, renaming and hiding worksets
+
+```json
+{ "tool": "revit_create_worksets", "arguments": { "names": ["EN - Fire Alarm", "EN - Access Control"], "visibleByDefault": true } }
+{ "tool": "revit_rename_worksets", "arguments": { "renames": [{ "workset": "Workset1", "newName": "EN - General" }] } }
+{ "tool": "revit_set_workset_visibility", "arguments": { "worksets": ["EN - Fire Alarm"], "viewIds": [312456], "visibility": "hidden" } }
+```
+
+- **Create**: names are trimmed; a name that already exists (case-insensitive) is skipped as `exists`, an empty name or
+  one with any of `\ : { } [ ] | ; < > ? ` ~` (Revit's `NamingUtils.IsValidName`) refuses the call. `visibleByDefault=false`
+  clears 'Visible in all views' for the new worksets. Other users see them after a sync with central.
+- **Rename**: `workset` is a name or id. A workset another user owns (`owned_by_other`, with the owner), a new name
+  another workset has (`name_taken`) or an invalid name refuses the whole call. Changing only the case is allowed.
+  A chain (A to B and B to C in one call) is refused: do it in two calls.
+- **Visibility**: `visibility` is `visible`, `hidden` or `useGlobalSetting` (the view follows the workset's 'Visible in
+  all views'); `viewIds` may name views or view templates. A view whose template controls Worksets
+  (`VIS_GRAPHICS_WORKSETS` not excluded) is skipped with the template's id: change the template instead. A view owned
+  by another user is skipped. `visibleByDefault=true|false` changes 'Visible in all views' and can be given without
+  `viewIds`. A view type Revit refuses (a schedule, a sheet) is skipped with Revit's message and the rest go on.
+
+All three need a workshared document and act on `document` like the other workset tools. Plans count creating as
+`creates` and renaming and visibility as `modifies`.
 
 ## `revit_close_document`
 
