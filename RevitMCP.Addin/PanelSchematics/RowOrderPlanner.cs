@@ -86,10 +86,18 @@ public static class RowOrderPlanner
             return plan;
         }
 
+        // Only groups the plugin treats as live (RowGroupsModel.ResolveEffective): the parent is in the table and at
+        // least one dependent is, or the group has links. Rows of any other stored group move on their own.
+        var present = new HashSet<string>(order, StringComparer.Ordinal);
         var groupOf = new Dictionary<string, RowGroupsPayload.Group>(StringComparer.Ordinal);
         foreach (var group in groups)
-            foreach (var member in group.Dependents.Prepend(group.Parent))
+        {
+            if (!present.Contains(group.Parent)) continue;
+            var deps = group.Dependents.Where(present.Contains).ToList();
+            if (deps.Count == 0 && group.Links.Count == 0) continue;
+            foreach (var member in deps.Prepend(group.Parent))
                 groupOf[member] = group;
+        }
 
         List<string> Block(string identity) => groupOf.TryGetValue(identity, out var group)
             ? order.Where(id => groupOf.TryGetValue(id, out var g) && ReferenceEquals(g, group)).ToList()

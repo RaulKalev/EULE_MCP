@@ -103,6 +103,22 @@ public class PanelSchematicsRowOrderTests
     }
 
     [Fact]
+    public void GroupWithoutItsParentInTheTable_IsNotABlock_AsInThePlugin()
+    {
+        // The plugin's ResolveEffective skips a stored group whose parent is not in the table
+        var groups = new List<RowGroupsPayload.Group>
+        {
+            new() { Id = "stale", Parent = "C:gone", Dependents = { "C:c101", "C:c102" } }
+        };
+        var move = MoveRows("C:c101");
+        move.ToEnd = true;
+        var plan = RowOrderPlanner.Apply(Table, groups, [move]);
+
+        Assert.True(plan.Success);
+        Assert.Equal(new[] { "C:c102", "E:e3", "C:c104", "E:e5", "C:c106", "C:c101" }, plan.Order);
+    }
+
+    [Fact]
     public void Move_IsRefused_WhenTheTargetMovesToo_OrNoTargetIsGiven()
     {
         var onto = MoveRows("C:c101", "C:c102");

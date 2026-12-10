@@ -147,8 +147,9 @@ create it: same GUID, name, vendor id, access levels and fields.
 - Then every row gets Rea Nr 1..n in the new order. Only rows whose number changes are written: `Rea Nr` on the
   circuit and its connected elements, and `ReaNr` of the empty rows in the panel's store (every other field stays
   as stored). With no moves the tool only renumbers, which closes gaps and settles duplicate numbers.
-- `pages` in the result is the number of schematic pages the rows need (21 rows per page). Missing sheets are
-  made in the plugin's Kilbiskeemide haldus.
+- `pages` in the result is the number of schematic row pages the rows need (21 rows per page). The plugin's
+  Kilbiskeemide haldus adds a title page on top (`PanelSheetPlan.PageCount`), so the sheet has `pages + 1` views;
+  missing ones are made there.
 
 ```json
 [ { "rows": ["123456", "#14"], "before": "#3" }, { "rows": ["E:<empty row UniqueId>"], "to": "end" } ]
