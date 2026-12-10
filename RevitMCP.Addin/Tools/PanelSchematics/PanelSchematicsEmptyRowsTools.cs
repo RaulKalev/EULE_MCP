@@ -113,6 +113,20 @@ internal static class EmptyRowsExecutor
                 warnings.Add($"Row {removed.ReaNr} has {orphans.Count} detail item(s) on the schematic; they are not deleted here. Redraw in the plugin (Kirjuta + Joonista).");
         Support.AddSymbolWarnings(edit.Changes.SelectMany(c => c.Fields).Where(f => f.Field == "Symbol").Select(f => f.After), warnings);
         Support.AddMirrorWarnings(planned, warnings);
+        var needsRedraw = Support.RedrawRows(
+            edit.Changes.Where(c => c.Action == EmptyRowsEditor.Update).Select(c => new Support.RedrawRow
+            {
+                Row = "empty row " + c.UniqueId,
+                RowId = c.UniqueId,
+                ReaNr = c.ReaNr,
+                Fields = c.Fields.Where(f => Contract.DrawingKeyFields.Contains(f.Field)).Select(f => f.Field).ToList()
+            }).Concat(edit.CircuitRenumbers.Select(r => new Support.RedrawRow
+            {
+                Row = "circuit " + r.Key,
+                RowId = PanelSchematicsModel.RowIdOf(circuitsById[r.Key]),
+                ReaNr = r.To,
+                Fields = new List<string> { "ReaNr" }
+            })), table.DetailItems, warnings);
         if (edit.Changes.Any(c => c.Action == EmptyRowsEditor.Add))
             warnings.Add("New rows are not drawn by the connector. The user draws them in the plugin (Kirjuta + Joonista).");
 
@@ -130,6 +144,7 @@ internal static class EmptyRowsExecutor
             }),
             circuitsRenumbered = edit.CircuitRenumbers.Select(r => new { circuitId = long.Parse(r.Key, CultureInfo.InvariantCulture), from = r.From, to = r.To }),
             parameterWrites = writes.Where(w => w.Status != "unchanged").Select(Describe),
+            needsRedraw,
             stateToken = table.EmptyRowsToken
         };
 

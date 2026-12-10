@@ -91,7 +91,8 @@ public sealed class PanelSchematicsGuideTool : IRevitMcpTool
                     "revit_panelschematics_preview_edit_empty_rows / revit_panelschematics_edit_empty_rows: add, change, remove empty rows.",
                     "revit_panelschematics_preview_set_circuit_rows / revit_panelschematics_set_circuit_rows: row values of circuits.",
                     "revit_panelschematics_preview_set_panel_data / revit_panelschematics_set_panel_data: metadata, factors, cable lengths, colours, main panel, links, schematic view.",
-                    "revit_panelschematics_preview_set_row_groups / revit_panelschematics_set_row_groups: row groups of a panel."
+                    "revit_panelschematics_preview_set_row_groups / revit_panelschematics_set_row_groups: row groups of a panel.",
+                    "revit_panelschematics_preview_move_rows / revit_panelschematics_move_rows: move rows (groups stay together) and renumber Rea nr 1..n."
                 }
             }
         };
@@ -323,6 +324,8 @@ internal sealed class PanelTable
         public string RowId = string.Empty;
         public int DetailItemCount;
         public object Values = new();
+        /// <summary>The plugin's stable order for rows with the same Rea Nr (RowOrderPlanner.TieKey).</summary>
+        public string TieKey = string.Empty;
     }
 
     public List<Row> Rows { get; } = new();
@@ -354,7 +357,8 @@ internal sealed class PanelTable
                 UniqueId = circuit.UniqueId,
                 RowId = rowId,
                 DetailItemCount = rowId.Length > 0 && table.DetailItems.TryGetValue(rowId, out var items) ? items.Count : 0,
-                Values = PanelSchematicsModel.ReadCircuitRow(doc, circuit)
+                Values = PanelSchematicsModel.ReadCircuitRow(doc, circuit),
+                TieKey = RowOrderPlanner.TieKey(circuit.Id.Value, null, null, null)
             });
         }
 
@@ -380,12 +384,17 @@ internal sealed class PanelTable
                     UniqueId = uniqueId,
                     RowId = uniqueId,
                     DetailItemCount = uniqueId.Length > 0 && table.DetailItems.TryGetValue(uniqueId, out var items) ? items.Count : 0,
-                    Values = values
+                    Values = values,
+                    TieKey = RowOrderPlanner.TieKey(null, uniqueId, values.Value<string>("GroupNr"), values.Value<string>("GroupName"))
                 });
             }
         }
 
-        table.Rows.Sort((a, b) => a.ReaNr != b.ReaNr ? a.ReaNr.CompareTo(b.ReaNr) : b.IsCircuit.CompareTo(a.IsCircuit));
+        // The plugin's table order (#87): Rea Nr 1..99999, the rest at the bottom, ties by RowOrderPlanner.TieKey
+        var order = RowOrderPlanner.Order(table.Rows.Select((r, i) => new RowOrderPlanner.Row(i.ToString(CultureInfo.InvariantCulture), r.ReaNr, r.IsCircuit, r.TieKey)))
+            .Select(r => table.Rows[int.Parse(r.Identity, CultureInfo.InvariantCulture)]).ToList();
+        table.Rows.Clear();
+        table.Rows.AddRange(order);
         table.EmptyRowsToken = EmptyRowsEditor.StateToken(
             table.EmptyRowsJson,
             string.Join(",", table.Circuits.OrderBy(c => c.Id.Value).Select(c => c.Id.Value + ":" + PanelSchematicsModel.ReaNrOf(c))));

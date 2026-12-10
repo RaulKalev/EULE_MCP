@@ -7614,7 +7614,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_panelschematics_preview_set_circuit_rows", ReadOnly = true),
-     Description("Previews writing PanelSchematics row values to electrical circuits WITHOUT changing anything. Per row field: the parameter on the circuit, on its connected elements and on its schematic detail items, with before/after and status (set, unchanged, missing, readOnly, invalid). Returns a stateToken for the write.")]
+     Description("Previews writing PanelSchematics row values to electrical circuits WITHOUT changing anything. Per row field: the parameter on the circuit, on its connected elements and on its schematic detail items, with before/after and status (set, unchanged, missing, readOnly, invalid), and the drawn rows that then need Kirjuta + Joonista (needsRedraw). Returns a stateToken for the write.")]
     public async Task<string> PanelSchematicsPreviewSetCircuitRows(
         [Description(CircuitRowsDescription)] object[] rows,
         [Description("Mirror Rea Nr, Group Name, Group Nr, Circuit Breaker and Kaabel to the elements on the circuit. Default true.")] bool updateConnectedElements = true,
@@ -7633,7 +7633,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_panelschematics_set_circuit_rows", Destructive = true),
-     Description("Writes PanelSchematics row values to electrical circuits the way the plugin's Kirjuta does. Requires approval. Each field goes to the plugin's parameter on the circuit and is mirrored to the connected elements and the row's schematic detail items; only the given fields are touched, Rea nr stays unique in the panel, a backup is written first. Refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_set_circuit_rows first.")]
+     Description("Writes PanelSchematics row values to electrical circuits the way the plugin's Kirjuta does. Requires approval. Each field goes to the plugin's parameter on the circuit and is mirrored to the connected elements and the row's schematic detail items (not Rea Nr or Sümbol: the plugin redraws from them); only the given fields are touched, Rea nr stays unique in the panel, a backup is written first. To reorder rows use revit_panelschematics_move_rows. Refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_set_circuit_rows first.")]
     public async Task<string> PanelSchematicsSetCircuitRows(
         [Description(CircuitRowsDescription)] object[] rows,
         [Description("Mirror Rea Nr, Group Name, Group Nr, Circuit Breaker and Kaabel to the elements on the circuit. Default true.")] bool updateConnectedElements = true,
@@ -7727,6 +7727,43 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         };
         args["document"] = document ?? string.Empty;
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_set_row_groups", args, cancellationToken));
+    }
+
+    private const string MoveRowsDescription =
+        "Moves applied in order, e.g. [{\"rows\":[\"123456\",\"#14\"],\"before\":\"#3\"},{\"rows\":[\"E:<empty row UniqueId>\"],\"to\":\"end\"}]. " +
+        "rows: the rows to move (a group member brings its whole group). Exactly one of before / after (a row) or to (start / end). A row is its identity " +
+        "from revit_panelschematics_get_panel_table, a circuit's element id, an empty row's uniqueId or #<Rea Nr>. Empty or omitted: only renumber 1..n.";
+
+    [McpServerTool(Name = "revit_panelschematics_preview_move_rows", ReadOnly = true),
+     Description("Previews moving or renumbering PanelSchematics rows of a panel WITHOUT changing anything, like dragging rows in the plugin: row groups move as one block, then every row gets Rea Nr 1..n in table order. Returns the new order, each Rea Nr change, the drawn rows that then need Kirjuta + Joonista (needsRedraw) and a stateToken for the write.")]
+    public async Task<string> PanelSchematicsPreviewMoveRows(
+        [Description(PanelArgDescription)] string panel,
+        [Description(MoveRowsDescription)] object[]? moves = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?> { ["panel"] = panel, ["moves"] = ToJToken(moves) };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_preview_move_rows", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_move_rows", Destructive = true),
+     Description("Moves or renumbers PanelSchematics rows of a panel. Requires approval. Row groups stay together and every row gets Rea Nr 1..n in the new order. Only Rea Nr is written: to the circuits and their connected elements, and to the panel's stored empty rows; the drawing follows when the user runs Kirjuta + Joonista. A backup is written first; refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_move_rows first.")]
+    public async Task<string> PanelSchematicsMoveRows(
+        [Description(PanelArgDescription)] string panel,
+        [Description(MoveRowsDescription)] object[]? moves = null,
+        [Description(StateTokenDescription)] string? expectedStateToken = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["panel"] = panel,
+            ["moves"] = ToJToken(moves),
+            ["expectedStateToken"] = expectedStateToken ?? string.Empty
+        };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_move_rows", args, cancellationToken));
     }
 
     // ── Checkpoints: Revit warnings, change diff and rollback (#98) ──────────────────────────

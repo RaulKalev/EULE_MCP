@@ -83,6 +83,39 @@ internal static class PanelSchematicsToolSupport
                          "parameter; the value is not mirrored to them.");
     }
 
+    /// <summary>One drawn row whose Rea Nr or Sümbol changed: the schematic follows only when the row is drawn again.</summary>
+    public sealed class RedrawRow
+    {
+        public string Row { get; set; } = string.Empty;
+        public string RowId { get; set; } = string.Empty;
+        public int ReaNr { get; set; }
+        public List<string> Fields { get; set; } = new();
+        public int DetailItems { get; set; }
+    }
+
+    /// <summary>
+    /// The rows a write leaves for Kirjuta + Joonista: drawn rows (they have detail items) whose Rea Nr or Sümbol
+    /// changes. Their detail items keep the old values on purpose (PanelSchematicsContract.DrawingKeyFields), so the
+    /// plugin moves or replaces their symbols when the user draws them. Adds one warning naming them.
+    /// </summary>
+    public static List<RedrawRow> RedrawRows(IEnumerable<RedrawRow> candidates, IReadOnlyDictionary<string, List<FamilyInstance>> detailItems,
+        List<string> warnings)
+    {
+        var rows = new List<RedrawRow>();
+        foreach (var row in candidates)
+        {
+            if (row.Fields.Count == 0 || row.RowId.Length == 0 || !detailItems.TryGetValue(row.RowId, out var items) || items.Count == 0)
+                continue;
+            row.DetailItems = items.Count;
+            rows.Add(row);
+        }
+        if (rows.Count > 0)
+            warnings.Add($"{rows.Count} drawn row(s) get a new Rea Nr or Sümbol (Rea Nr {string.Join(", ", rows.Select(r => r.ReaNr))}). " +
+                         "Their symbols keep the old values until the user ticks those rows and runs Kirjuta + Joonista in the plugin, " +
+                         "which then moves or replaces them. Tell the user; the connector does not draw.");
+        return rows;
+    }
+
     /// <summary>
     /// Warns about symbol names that are not in the team's symbol file: the plugin could not draw such a row.
     /// A warning, not an error, because the file may be out of reach on this machine.

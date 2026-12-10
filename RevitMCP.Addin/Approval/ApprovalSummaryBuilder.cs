@@ -101,8 +101,10 @@ public static class ApprovalSummaryBuilder
             "excel_append_table_rows"   => BuildExcelAppendTableRows(request),
             // PanelSchematics plugin data
             "revit_panelschematics_edit_empty_rows" => BuildPanelSchematicsEmptyRows(request),
+            "revit_panelschematics_move_rows" =>
+                $"PanelSchematics: move {CountItems(request, "moves")} block(s) of rows of panel '{ToolArguments.GetString(request.Arguments, "panel")}' and renumber its rows 1..n (circuits, their connected elements and empty rows).",
             "revit_panelschematics_set_circuit_rows" =>
-                $"PanelSchematics: write row values to {CountItems(request, "rows")} circuit(s), their connected elements and schematic detail items.",
+                $"PanelSchematics: write row values to {CountItems(request, "rows")} circuit(s), their connected elements and schematic detail items (not Rea Nr or Sümbol).",
             "revit_panelschematics_set_panel_data" => BuildPanelSchematicsPanelData(request),
             "revit_panelschematics_set_row_groups" =>
                 $"PanelSchematics: replace the row groups of panel '{ToolArguments.GetString(request.Arguments, "panel")}' with {CountItems(request, "groups")} group(s).",

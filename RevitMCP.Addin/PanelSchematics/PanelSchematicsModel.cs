@@ -241,9 +241,9 @@ internal static class PanelSchematicsModel
                 foreach (var element in connected)
                     Set(element, "connectedElement", field, field.ConnectedElementParameter, circuitValue, options.Apply, writes, skipMissing: true);
 
-            if (field.DetailItemParameter != null)
+            if (Contract.WritesToDetailItems(field))
                 foreach (var item in detailItems)
-                    Set(item, "detailItem", field, field.DetailItemParameter, circuitValue, options.Apply, writes, skipMissing: true);
+                    Set(item, "detailItem", field, field.DetailItemParameter!, circuitValue, options.Apply, writes, skipMissing: true);
         }
         return writes;
     }
@@ -258,7 +258,7 @@ internal static class PanelSchematicsModel
         foreach (var pair in values)
         {
             var field = Contract.FindRowField(pair.Key);
-            if (field?.DetailItemParameter == null) continue;
+            if (field == null || !Contract.WritesToDetailItems(field)) continue;
 
             object value = pair.Value ?? string.Empty;
             if (field.Name == "ApparentLoad")
