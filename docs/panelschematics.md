@@ -145,6 +145,8 @@ in the plugin's `docs/ai-automation-api.md`.
 - Without the plugin, or with a plugin from before the API, the tools answer `plugin_unavailable`: ask the user to
   run *Kirjuta + Joonista* themselves.
 - Pages need the project calibrated in Kilbiskeemide haldus (Kalibreeri); otherwise the plugin refuses.
+- In a plan envelope (`revit_plan_submit`) for `draw`, name the Detail Items category (and Electrical Circuits) rather
+  than element ids: the plugin creates new detail items whose ids are not known in advance.
 
 ## Empty-row operations
 
