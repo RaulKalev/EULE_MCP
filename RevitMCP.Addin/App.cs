@@ -112,6 +112,8 @@ public class App : IExternalApplication
             handler.RegisterTool(new PanelSchematicsSetPanelDataTool());
             handler.RegisterTool(new PanelSchematicsPreviewSetRowGroupsTool());
             handler.RegisterTool(new PanelSchematicsSetRowGroupsTool());
+            handler.RegisterTool(new PanelSchematicsPreviewMoveRowsTool());
+            handler.RegisterTool(new PanelSchematicsMoveRowsTool());
             handler.RegisterTool(new GetElementRoomsTool());
             handler.RegisterTool(new GetRoomBoundariesTool());
             handler.RegisterTool(new RevitMCP.Addin.Tools.ModelPages.PublishPageTool());

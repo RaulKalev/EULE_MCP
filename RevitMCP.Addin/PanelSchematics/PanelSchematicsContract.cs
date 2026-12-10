@@ -9,7 +9,7 @@ namespace RevitMCP.Addin.PanelSchematics;
 public static class PanelSchematicsContract
 {
     /// <summary>Plugin commit this contract was read from.</summary>
-    public const string PluginSourceRevision = "Version2 @ 16d5ac7 (2026-09-29)";
+    public const string PluginSourceRevision = "Version2 @ c6555fc (2026-11-30)";
 
     public enum FieldType { Text, Whole, Number, YesNo }
 
@@ -45,6 +45,18 @@ public static class PanelSchematicsContract
         public bool CircuitWritable { get; }
         public IReadOnlyList<string> Aliases { get; }
     }
+
+    /// <summary>
+    /// Row fields that Kirjuta + Joonista reads back from a row's detail items to decide what to redraw: a row whose
+    /// detail items show another Rea Nr is moved to its new slot, one with another Sümbol is replaced. The plugin's
+    /// own Kirjuta + Joonista writes the circuits with detail items off for that reason, so these values reach the
+    /// drawing only when it is drawn. The connector never writes them to detail items: it would hide the change.
+    /// </summary>
+    public static readonly IReadOnlyList<string> DrawingKeyFields = new[] { "ReaNr", "Symbol" };
+
+    /// <summary>True when <paramref name="field"/> may be written to a row's detail items (see <see cref="DrawingKeyFields"/>).</summary>
+    public static bool WritesToDetailItems(RowField field)
+        => field.DetailItemParameter != null && !DrawingKeyFields.Contains(field.Name, StringComparer.Ordinal);
 
     public const string DefaultSymbol = "Kaitselüliti";
     public const string Yes = "Jah";
@@ -320,6 +332,8 @@ public static class PanelSchematicsContract
         "Every write tool has a preview. Run the preview, show the user what changes, then run the write (it needs approval).",
         "Writes are refused while the plugin's Kilbiskeemid window is open: it keeps the table in memory and its next save would overwrite the change. Ask the user to close it.",
         "The drawing is not redrawn by the connector. After changing rows the user runs Kirjuta + Joonista in the plugin to update the schematic; values of existing detail items are updated directly.",
+        "Rea Nr and Sümbol are never written to detail items: Kirjuta + Joonista compares them with the row to decide which symbols to move or replace. A write that changes them on a drawn row lists the row in needsRedraw; tell the user to tick those rows and run Kirjuta + Joonista.",
+        "To reorder rows use revit_panelschematics_move_rows: it moves groups as one block and numbers every row 1..n like dragging in the plugin. Do not renumber rows one by one with set_circuit_rows.",
         "Legacy stores (PanelOverviewValues, PanelInfoLinks) and the picker histories are read-only here.",
     };
 }

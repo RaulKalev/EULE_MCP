@@ -80,7 +80,7 @@ public static class EmptyRowsEditor
         public List<string> Errors { get; } = new();
     }
 
-    private static readonly JsonSerializerOptions WriteOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    internal static readonly JsonSerializerOptions WriteOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private sealed class Entry
     {

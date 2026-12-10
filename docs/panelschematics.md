@@ -21,6 +21,7 @@ update the contract with it.**
 | `revit_panelschematics_preview_set_circuit_rows` / `revit_panelschematics_set_circuit_rows` | Preview / approval | Write row values to circuits, connected elements and detail items. |
 | `revit_panelschematics_preview_set_panel_data` / `revit_panelschematics_set_panel_data` | Preview / approval | Metadata, Üheaegsustegur, Pingelang, cable length, orientation, colours, main panel, info link, schematic view. |
 | `revit_panelschematics_preview_set_row_groups` / `revit_panelschematics_set_row_groups` | Preview / approval | Replace a panel's row groups. |
+| `revit_panelschematics_preview_move_rows` / `revit_panelschematics_move_rows` | Preview / approval | Move rows (groups stay together) and renumber Rea Nr 1..n, like dragging in the plugin. |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
 `--tool-groups panelschematics`.
@@ -53,6 +54,13 @@ Schematic detail items carry the row id in their own `id` parameter.
 | `Samm` | `Samm` (integer) | – | `Samm` |
 | `Symbol` | `Sümbol` (empty → `Kaitselüliti`) | – | `Sümbol` |
 | `Rikkevooluga` | `Rikkevooluga` (`Jah` / `Ei`) | – | `Rikkevooluga` (yes/no parameters get 1/0) |
+
+**Rea Nr and Sümbol are never written to detail items.** Kirjuta + Joonista compares a row's detail items with
+the row (their `Rea Nr`, `Sümbol`, family and piece count) to decide which symbols to move to a new slot or
+replace; the plugin itself writes the circuits with detail items off before it draws. Had the connector written
+the new values onto the old pieces, the plugin would see nothing to redraw and leave the symbol in its old slot.
+A write that changes them on a drawn row lists that row in `needsRedraw` with a warning: the user ticks those rows
+and runs *Kirjuta + Joonista*.
 
 Empty group values and a Rea nr of 0 are not mirrored to connected elements, as in the plugin. Parameters that
 do not exist or are read-only are reported in the preview (`missing`, `readOnly`) and skipped.
@@ -128,6 +136,26 @@ create it: same GUID, name, vendor id, access levels and fields.
 - A new row is built like the plugin's *Lisa rida*: `Rikkevooluga` = `Ei`, ticked for drawing, a fresh GUID.
 - Removing the last row deletes the entity, as the plugin does.
 
+## Moving and renumbering rows
+
+`revit_panelschematics_move_rows` does what dragging rows in the plugin's table does (#87 in the plugin):
+
+- The table is in the plugin's order: Rea Nr 1..99999, then rows with 0 or no number; rows with the same number by
+  the plugin's tie key (circuits by element id, then empty rows by their UniqueId).
+- Each move takes `rows` and exactly one of `before`, `after` (a row) or `to` (`start` / `end`). A group member
+  brings its whole group, in table order; a drop next to another group lands before or after that whole group.
+- Then every row gets Rea Nr 1..n in the new order. Only rows whose number changes are written: `Rea Nr` on the
+  circuit and its connected elements, and `ReaNr` of the empty rows in the panel's store (every other field stays
+  as stored). With no moves the tool only renumbers, which closes gaps and settles duplicate numbers.
+- `pages` in the result is the number of schematic pages the rows need (21 rows per page). Missing sheets are
+  made in the plugin's Kilbiskeemide haldus.
+
+```json
+[ { "rows": ["123456", "#14"], "before": "#3" }, { "rows": ["E:<empty row UniqueId>"], "to": "end" } ]
+```
+
+A row is its identity from `get_panel_table`, a circuit's element id, an empty row's UniqueId or `#<Rea Nr>`.
+
 ## Testing
 
 Pure logic (row editing, payload formats, contract lookups) is covered by `PanelSchematicsTests.cs`. The Revit
@@ -136,5 +164,7 @@ side needs a project with panels; a manual pass:
 1. `revit_panelschematics_get_panel_table` for a panel and compare with the plugin's table.
 2. Close the plugin window. Preview and add an empty row, open the plugin: the row is there and can be drawn.
 3. Preview and change a circuit's `GroupName`: the circuit, its devices and its detail item show the new name.
+3a. Move a drawn row with `move_rows`, open the plugin, tick the rows in `needsRedraw` and run Kirjuta + Joonista:
+    the symbols move to their new slots (none left overlapping).
 4. Open the plugin's table window and repeat a write: it is refused with `plugin_window_open`.
 5. `revit_panelschematics_get_data` before and after a `set_panel_data` call, and check Kilpide ülevaade.

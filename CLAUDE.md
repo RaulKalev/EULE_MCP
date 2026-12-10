@@ -141,7 +141,9 @@ Family Editor window: left unsaved unless asked). Rules:
 The `panelschematics` group (`revit_panelschematics_*`, see [`docs/panelschematics.md`](docs/panelschematics.md))
 reads and writes what the PanelSchematics plugin stores: panel tables, empty rows, the parameters a row is written
 to, and its Extensible Storage stores. Call `revit_panelschematics_guide` first. Every write has a preview, needs
-approval and is refused while the plugin's table window is open. The storage formats live in
+approval and is refused while the plugin's table window is open. Reorder rows with `revit_panelschematics_move_rows`
+(groups stay together, Rea Nr 1..n), not one `set_circuit_rows` at a time. The connector does not draw: rows a write
+lists in `needsRedraw` need *Kirjuta + Joonista* in the plugin, so tell the user. The storage formats live in
 `RevitMCP.Addin/PanelSchematics/PanelSchematicsContract.cs` and must follow the plugin's source.
 
 ## Annotation lines and checks

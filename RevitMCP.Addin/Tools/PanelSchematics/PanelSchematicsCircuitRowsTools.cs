@@ -8,6 +8,7 @@ using RevitMCP.Addin.Interfaces;
 using RevitMCP.Addin.PanelSchematics;
 using RevitMCP.Addin.Transactions;
 using RevitMCP.Core.Models;
+using Contract = RevitMCP.Addin.PanelSchematics.PanelSchematicsContract;
 using Support = RevitMCP.Addin.Tools.PanelSchematics.PanelSchematicsToolSupport;
 
 namespace RevitMCP.Addin.Tools.PanelSchematics;
@@ -18,7 +19,8 @@ public sealed class PanelSchematicsPreviewSetCircuitRowsTool : IRevitMcpTool
     public string Name => "revit_panelschematics_preview_set_circuit_rows";
     public string Description =>
         "Previews writing PanelSchematics row values to circuits WITHOUT changing anything: per row field the parameter on the " +
-        "circuit, on its connected elements and on its schematic detail items, with before/after and whether it can be set.";
+        "circuit, on its connected elements and on its schematic detail items, with before/after and whether it can be set, and the " +
+        "drawn rows that then need Kirjuta + Joonista (needsRedraw).";
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Electrical;
 
@@ -32,7 +34,8 @@ public sealed class PanelSchematicsSetCircuitRowsTool : IRevitMcpTool
     public string Name => "revit_panelschematics_set_circuit_rows";
     public string Description =>
         "Writes PanelSchematics row values to circuits (requires approval): each field goes to the plugin's parameter on the circuit, " +
-        "is mirrored to the connected elements and to the row's schematic detail items. Only the given fields are touched; a backup is " +
+        "is mirrored to the connected elements and to the row's schematic detail items (Rea Nr and Sümbol excepted: the plugin redraws " +
+        "from them, see needsRedraw). To reorder rows use revit_panelschematics_move_rows. Only the given fields are touched; a backup is " +
         "written first; refused while the plugin's table window is open. Run the preview first.";
     public ToolPermission Permission => ToolPermission.RequiresApproval;
     public ToolCategory Category => ToolCategory.Electrical;
@@ -141,6 +144,14 @@ internal static class CircuitRowsExecutor
             warnings.Add($"Circuit {edit.Circuit.Id.Value} has no 'id' value yet, so it has no detail items to update (the plugin assigns it when the row is drawn).");
 
         Support.AddSymbolWarnings(edits.Where(e => e.Values.ContainsKey("Symbol")).Select(e => e.Values["Symbol"] as string), warnings);
+        var needsRedraw = Support.RedrawRows(edits.Select(e => new Support.RedrawRow
+        {
+            Row = "circuit " + e.Circuit.Id.Value.ToString(CultureInfo.InvariantCulture),
+            RowId = PanelSchematicsModel.RowIdOf(e.Circuit),
+            ReaNr = e.Values.TryGetValue("ReaNr", out var number) && number is int n ? n : PanelSchematicsModel.ReaNrOf(e.Circuit),
+            Fields = planned.Where(w => w.Target == "circuit" && w.ElementId == e.Circuit.Id.Value && w.Status == "set"
+                                        && Contract.DrawingKeyFields.Contains(w.Field)).Select(w => w.Field).Distinct().ToList()
+        }), detailItems, warnings);
 
         var token = EmptyRowsEditor.StateToken(planned.Select(w => w.ElementId + "|" + w.Parameter + "|" + w.Before).ToArray());
         int toSet = planned.Count(w => w.Status == "set");
@@ -162,6 +173,7 @@ internal static class CircuitRowsExecutor
                 notWritable = writes.Count(w => w.Status is "missing" or "readOnly" or "invalid"),
                 notOnElement = writes.Count(w => w.Status == PanelSchematicsModel.NotOnElement)
             },
+            needsRedraw,
             stateToken = token
         };
 
