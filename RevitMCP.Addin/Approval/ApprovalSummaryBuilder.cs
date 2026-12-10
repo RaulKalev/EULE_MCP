@@ -103,6 +103,9 @@ public static class ApprovalSummaryBuilder
             "revit_panelschematics_edit_empty_rows" => BuildPanelSchematicsEmptyRows(request),
             "revit_panelschematics_move_rows" =>
                 $"PanelSchematics: move {CountItems(request, "moves")} block(s) of rows of panel '{ToolArguments.GetString(request.Arguments, "panel")}' and renumber its rows 1..n (circuits, their connected elements and empty rows).",
+            "revit_panelschematics_draw" => BuildPanelSchematicsDraw(request),
+            "revit_panelschematics_create_pages" =>
+                $"PanelSchematics plugin: create the missing schematic page views and sheets of panel '{ToolArguments.GetString(request.Arguments, "panel")}' (Loo puuduvad). One Undo step.",
             "revit_panelschematics_set_circuit_rows" =>
                 $"PanelSchematics: write row values to {CountItems(request, "rows")} circuit(s), their connected elements and schematic detail items (not Rea Nr or Sümbol).",
             "revit_panelschematics_set_panel_data" => BuildPanelSchematicsPanelData(request),
@@ -136,6 +139,18 @@ public static class ApprovalSummaryBuilder
         int Count(string action) => operations?.Count(o => string.Equals((string?)o["action"], action, StringComparison.OrdinalIgnoreCase)) ?? 0;
         return $"PanelSchematics: change the empty rows of panel '{ToolArguments.GetString(request.Arguments, "panel")}' " +
                $"(add {Count("add")}, update {Count("update")}, remove {Count("remove")}). Stored in the panel's Extensible Storage; a backup is written first.";
+    }
+
+    private static string BuildPanelSchematicsDraw(McpToolRequest request)
+    {
+        var update = string.Equals(ToolArguments.GetString(request.Arguments, "operation"), "updateValues", StringComparison.OrdinalIgnoreCase);
+        var rows = CountItems(request, "rows");
+        var which = rows > 0 ? $"{rows} row(s)" : "all rows";
+        var useTable = string.Equals(ToolArguments.GetString(request.Arguments, "onDrawingConflict"), "useTable", StringComparison.OrdinalIgnoreCase);
+        return $"PanelSchematics plugin: {(update ? "Uuenda väärtused" : "Kirjuta + Joonista")} on {which} of panel " +
+               $"'{ToolArguments.GetString(request.Arguments, "panel")}': writes the rows' values to the circuits and " +
+               $"{(update ? "updates" : "places or updates")} the schematic's detail items" +
+               (useTable ? ", overwriting values changed by hand on the drawing" : string.Empty) + ". One Undo step.";
     }
 
     private static string BuildPanelSchematicsPanelData(McpToolRequest request)

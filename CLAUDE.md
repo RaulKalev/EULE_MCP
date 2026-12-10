@@ -142,8 +142,10 @@ The `panelschematics` group (`revit_panelschematics_*`, see [`docs/panelschemati
 reads and writes what the PanelSchematics plugin stores: panel tables, empty rows, the parameters a row is written
 to, and its Extensible Storage stores. Call `revit_panelschematics_guide` first. Every write has a preview, needs
 approval and is refused while the plugin's table window is open. Reorder rows with `revit_panelschematics_move_rows`
-(groups stay together, Rea Nr 1..n), not one `set_circuit_rows` at a time. The connector does not draw: rows a write
-lists in `needsRedraw` need *Kirjuta + Joonista* in the plugin, so tell the user. The storage formats live in
+(groups stay together, Rea Nr 1..n), not one `set_circuit_rows` at a time. The data writes do not draw: pass the rows
+a write lists in `needsRedraw` to `revit_panelschematics_draw` (preview first), which runs the plugin's own Kirjuta +
+Joonista; it needs the plugin loaded and the document active. On `drawing_conflicts` ask the user which values to
+keep; on `plugin_unavailable` ask them to run Kirjuta + Joonista themselves. The storage formats live in
 `RevitMCP.Addin/PanelSchematics/PanelSchematicsContract.cs` and must follow the plugin's source.
 
 ## Annotation lines and checks
