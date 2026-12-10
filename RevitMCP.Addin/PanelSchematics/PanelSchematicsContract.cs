@@ -331,8 +331,9 @@ public static class PanelSchematicsContract
         "The connector edits stored JSON in place, so fields it does not know stay as they are, and it refuses to write when stored data cannot be read.",
         "Every write tool has a preview. Run the preview, show the user what changes, then run the write (it needs approval).",
         "Writes are refused while the plugin's Kilbiskeemid window is open: it keeps the table in memory and its next save would overwrite the change. Ask the user to close it.",
-        "The drawing is not redrawn by the connector. After changing rows the user runs Kirjuta + Joonista in the plugin to update the schematic; values of existing detail items are updated directly.",
-        "Rea Nr and Sümbol are never written to detail items: Kirjuta + Joonista compares them with the row to decide which symbols to move or replace. A write that changes them on a drawn row lists the row in needsRedraw; tell the user to tick those rows and run Kirjuta + Joonista.",
+        "The data writes do not redraw. To redraw, call revit_panelschematics_preview_draw then revit_panelschematics_draw with the rows (operation=draw is Kirjuta + Joonista, updateValues is Uuenda väärtused): the plugin itself draws, so it must be loaded and the document active. If it is not, ask the user to run Kirjuta + Joonista in the plugin.",
+        "When draw reports conflicts (values changed by hand on the drawing), show them and ask the user which to keep before running it again with onDrawingConflict=useTable.",
+        "Rea Nr and Sümbol are never written to detail items: Kirjuta + Joonista compares them with the row to decide which symbols to move or replace. A write that changes them on a drawn row lists the row in needsRedraw; pass those rows to revit_panelschematics_draw (or tell the user to tick them and run Kirjuta + Joonista).",
         "To reorder rows use revit_panelschematics_move_rows: it moves groups as one block and numbers every row 1..n like dragging in the plugin. Do not renumber rows one by one with set_circuit_rows.",
         "Legacy stores (PanelOverviewValues, PanelInfoLinks) and the picker histories are read-only here.",
     };

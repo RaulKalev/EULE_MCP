@@ -5,10 +5,13 @@ The `panelschematics` tool group lets an agent read and change what the PanelSch
 keeps in a project: the panel tables, the "empty rows" that have no Revit circuit, the parameters a row is written
 to, and the plugin's Extensible Storage (ES) stores.
 
-The connector does not call the plugin. It follows the plugin's storage formats, which are described in one
+The data tools do not call the plugin. They follow the plugin's storage formats, which are described in one
 place: [`PanelSchematicsContract.cs`](../RevitMCP.Addin/PanelSchematics/PanelSchematicsContract.cs). That file
 records the plugin commit it was read from. **When the plugin changes a schema, a row field or a parameter name,
 update the contract with it.**
+
+Drawing is the exception: the draw and page tools call the plugin's own automation API in the same Revit session
+(see [Drawing through the plugin](#drawing-through-the-plugin)), so drawing has one implementation, the plugin's.
 
 ## Tools
 
@@ -22,6 +25,8 @@ update the contract with it.**
 | `revit_panelschematics_preview_set_panel_data` / `revit_panelschematics_set_panel_data` | Preview / approval | Metadata, Üheaegsustegur, Pingelang, cable length, orientation, colours, main panel, info link, schematic view. |
 | `revit_panelschematics_preview_set_row_groups` / `revit_panelschematics_set_row_groups` | Preview / approval | Replace a panel's row groups. |
 | `revit_panelschematics_preview_move_rows` / `revit_panelschematics_move_rows` | Preview / approval | Move rows (groups stay together) and renumber Rea Nr 1..n, like dragging in the plugin. |
+| `revit_panelschematics_preview_draw` / `revit_panelschematics_draw` | Preview / approval | The plugin's Kirjuta + Joonista (`operation=draw`) or Uuenda väärtused (`updateValues`) on rows. |
+| `revit_panelschematics_preview_create_pages` / `revit_panelschematics_create_pages` | Preview / approval | The plugin's Loo puuduvad for one panel: missing page views and sheets. |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
 `--tool-groups panelschematics`.
@@ -59,8 +64,8 @@ Schematic detail items carry the row id in their own `id` parameter.
 the row (their `Rea Nr`, `Sümbol`, family and piece count) to decide which symbols to move to a new slot or
 replace; the plugin itself writes the circuits with detail items off before it draws. Had the connector written
 the new values onto the old pieces, the plugin would see nothing to redraw and leave the symbol in its old slot.
-A write that changes them on a drawn row lists that row in `needsRedraw` with a warning: the user ticks those rows
-and runs *Kirjuta + Joonista*.
+A write that changes them on a drawn row lists that row in `needsRedraw` with a warning: pass those rows to
+`revit_panelschematics_draw`, or the user ticks them and runs *Kirjuta + Joonista*.
 
 Empty group values and a Rea nr of 0 are not mirrored to connected elements, as in the plugin. Parameters that
 do not exist or are read-only are reported in the preview (`missing`, `readOnly`) and skipped.
@@ -113,10 +118,33 @@ create it: same GUID, name, vendor id, access levels and fields.
 
 ## What the connector does not do
 
-- It does not draw. New or changed rows reach the schematic when the user runs *Kirjuta + Joonista* in the
-  plugin; values of detail items that already exist are updated directly.
+- The data tools do not draw. New or changed rows reach the schematic through `revit_panelschematics_draw` (the
+  plugin draws) or when the user runs *Kirjuta + Joonista*; values of detail items that already exist are updated directly.
 - It does not delete the detail items of a removed empty row (it warns about them).
-- It does not write the title-page detail item when metadata changes; the plugin does that from Kilbi andmed.
+- It does not write the title-page detail item when metadata changes; the plugin does that from Kilbi andmed
+  (the automation API does not cover the title page yet).
+
+## Drawing through the plugin
+
+`revit_panelschematics_draw` and `revit_panelschematics_create_pages` find the plugin's assembly
+(`PanelSchematicsV2`) among the loaded assemblies and call
+`PanelSchematics.Automation.PanelSchematicsAutomation.Run(UIApplication, string)` by reflection. Only JSON text and
+Revit's `UIApplication` cross, so the call also works across Revit 2026's separate add-in load contexts. The request
+and answer are in [`PluginAutomationProtocol.cs`](../RevitMCP.Addin/PanelSchematics/PluginAutomationProtocol.cs) and
+in the plugin's `docs/ai-automation-api.md`.
+
+- The plugin loads the panel's rows as its window does, chooses the rows each step takes as its buttons do, and runs
+  the same handlers, as one Undo step named `… (AI)`. Its messages come back in `result.notices`; a question it
+  would ask gets the declining answer.
+- The preview tools are the plugin's `dryRun`: which rows it would write (`writesCircuit`) and draw (`draws`).
+- **Drawing conflicts**: when the drawing shows another Samm, Phase, Group Nr or Group Name than the row (edited by
+  hand on the drawing), the call writes nothing and returns status `drawing_conflicts` with the values. Show them to
+  the user; run again with `onDrawingConflict=useTable` only when the user chose the table's values.
+- The document must be the active one (`active_document_required` otherwise). Writes are refused while the
+  Kilbiskeemid window is open, like every other write.
+- Without the plugin, or with a plugin from before the API, the tools answer `plugin_unavailable`: ask the user to
+  run *Kirjuta + Joonista* themselves.
+- Pages need the project calibrated in Kilbiskeemide haldus (Kalibreeri); otherwise the plugin refuses.
 
 ## Empty-row operations
 
@@ -168,4 +196,8 @@ side needs a project with panels; a manual pass:
 3a. Move a drawn row with `move_rows`, open the plugin, tick the rows in `needsRedraw` and run Kirjuta + Joonista:
     the symbols move to their new slots (none left overlapping).
 4. Open the plugin's table window and repeat a write: it is refused with `plugin_window_open`.
+3b. With the plugin loaded: `preview_draw` for a panel, then `draw` on the rows a data write listed in `needsRedraw`;
+    the symbols move, Ctrl+Z undoes the whole call. Change a Group Name on the drawing by hand and draw again: it
+    stops with `drawing_conflicts`. Repeat on Revit 2024 and 2026.
+3c. `preview_create_pages` / `create_pages` for a panel with more than 21 rows: the missing page appears.
 5. `revit_panelschematics_get_data` before and after a `set_panel_data` call, and check Kilpide ülevaade.

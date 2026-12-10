@@ -7766,6 +7766,82 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_move_rows", args, cancellationToken));
     }
 
+    private const string DrawOperationDescription =
+        "draw (default) = the plugin's Kirjuta + Joonista: write the rows to the circuits, then place or update their symbols. " +
+        "updateValues = Uuenda väärtused: write and update the drawn rows' values, booleans left as drawn.";
+    private const string DrawRowsDescription =
+        "The rows: identities from revit_panelschematics_get_panel_table (C:… / E:…), circuit element ids or #<Rea Nr>. Omitted or \"all\" = " +
+        "every row of the panel; the plugin then takes the rows its button would (draw: rows with Group Nr or Group Name, or already drawn).";
+    private const string DrawConflictDescription =
+        "stop (default): when the drawing shows another Samm, Phase, Group Nr or Group Name than the row (changed by hand), write nothing and " +
+        "return the conflicts. useTable: write the rows' values over them; only after the user chose that.";
+
+    [McpServerTool(Name = "revit_panelschematics_preview_draw", ReadOnly = true),
+     Description("Previews the PanelSchematics plugin's Kirjuta + Joonista or Uuenda väärtused on a panel's rows WITHOUT changing anything. The plugin itself (it must be loaded; the document must be active) says which rows it would write and draw, and lists drawing conflicts: values changed by hand on the drawing that differ from the rows. Use it after data writes that list needsRedraw.")]
+    public async Task<string> PanelSchematicsPreviewDraw(
+        [Description(PanelArgDescription)] string panel,
+        [Description(DrawOperationDescription)] string? operation = null,
+        [Description(DrawRowsDescription)] object? rows = null,
+        [Description(DrawConflictDescription)] string? onDrawingConflict = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["panel"] = panel,
+            ["operation"] = operation ?? string.Empty,
+            ["rows"] = ToJToken(rows),
+            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty
+        };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_preview_draw", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_draw", Destructive = true),
+     Description("Runs the PanelSchematics plugin's Kirjuta + Joonista (operation=draw) or Uuenda väärtused (operation=updateValues) on a panel's rows. Requires approval. The plugin writes the rows' values to the circuits and places or updates the schematic's symbols, exactly as its buttons do, as one Undo step. Stops on drawing conflicts unless onDrawingConflict=useTable. Needs the plugin loaded and the document active; refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_draw first.")]
+    public async Task<string> PanelSchematicsDraw(
+        [Description(PanelArgDescription)] string panel,
+        [Description(DrawOperationDescription)] string? operation = null,
+        [Description(DrawRowsDescription)] object? rows = null,
+        [Description(DrawConflictDescription)] string? onDrawingConflict = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["panel"] = panel,
+            ["operation"] = operation ?? string.Empty,
+            ["rows"] = ToJToken(rows),
+            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty
+        };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_draw", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_preview_create_pages", ReadOnly = true),
+     Description("Previews the PanelSchematics plugin's Loo puuduvad (Kilbiskeemide haldus) for one panel WITHOUT changing anything: the pages its rows need (21 rows per page) and which page views and sheets are missing. Needs the plugin loaded and the document active.")]
+    public async Task<string> PanelSchematicsPreviewCreatePages(
+        [Description(PanelArgDescription)] string panel,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?> { ["panel"] = panel };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_preview_create_pages", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_create_pages", Destructive = true),
+     Description("Creates the missing schematic page views and sheets of one panel through the PanelSchematics plugin, like Kilbiskeemide haldus → Loo puuduvad. Requires approval; the project must be calibrated in the plugin. One Undo step. Refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_create_pages first.")]
+    public async Task<string> PanelSchematicsCreatePages(
+        [Description(PanelArgDescription)] string panel,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?> { ["panel"] = panel };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_create_pages", args, cancellationToken));
+    }
+
     // ── Checkpoints: Revit warnings, change diff and rollback (#98) ──────────────────────────
 
     private const string CheckpointIdDescription = "Checkpoint id (\"cp-\" + 6 hex) from revit_checkpoint_create or revit_checkpoint_list.";

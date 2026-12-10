@@ -92,7 +92,9 @@ public sealed class PanelSchematicsGuideTool : IRevitMcpTool
                     "revit_panelschematics_preview_set_circuit_rows / revit_panelschematics_set_circuit_rows: row values of circuits.",
                     "revit_panelschematics_preview_set_panel_data / revit_panelschematics_set_panel_data: metadata, factors, cable lengths, colours, main panel, links, schematic view.",
                     "revit_panelschematics_preview_set_row_groups / revit_panelschematics_set_row_groups: row groups of a panel.",
-                    "revit_panelschematics_preview_move_rows / revit_panelschematics_move_rows: move rows (groups stay together) and renumber Rea nr 1..n."
+                    "revit_panelschematics_preview_move_rows / revit_panelschematics_move_rows: move rows (groups stay together) and renumber Rea nr 1..n.",
+                    "revit_panelschematics_preview_draw / revit_panelschematics_draw: run the plugin's Kirjuta + Joonista (draw) or Uuenda väärtused (updateValues) on rows; needs the plugin loaded.",
+                    "revit_panelschematics_preview_create_pages / revit_panelschematics_create_pages: create a panel's missing page views and sheets through the plugin (Loo puuduvad)."
                 }
             }
         };
