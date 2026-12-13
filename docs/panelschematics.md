@@ -136,6 +136,12 @@ Revit's `UIApplication` cross, so the call also works across Revit 2026's separa
 and answer are in [`PluginAutomationProtocol.cs`](../RevitMCP.Addin/PanelSchematics/PluginAutomationProtocol.cs) and
 in the plugin's `docs/ai-automation-api.md`.
 
+- **Which plugin build answers.** A hot reload (ricaun AppLoader) leaves the previous `PanelSchematicsV2` loaded
+  beside the new one, with the same `ApiVersion`. The connector takes the highest `ApiVersion`, then the newest build:
+  the latest file time of `Assembly.Location` when every candidate has a file, otherwise (or on a tie) the one loaded
+  last. Every result's `plugin` block names the answering assembly: `location`, `fileTimeUtc`, `mvid`,
+  `assemblyVersion`, `apiVersion`, `loadOrder`, `candidateCount` and `chosenBy`. With more than one build loaded the
+  result warns and lists the others; when the answering build is not the one under test, restart Revit.
 - The plugin loads the panel's rows as its window does, chooses the rows each step takes as its buttons do, and runs
   the same handlers, as one Undo step named `… (AI)`. Its messages come back in `result.notices`; a question it
   would ask gets the declining answer.

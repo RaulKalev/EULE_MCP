@@ -97,6 +97,7 @@
     <Compile Include="..\RevitMCP.Addin\PanelSchematics\RowOrderPlanner.cs" Link="PanelSchematics\RowOrderPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\PanelSchematics\PluginAutomationProtocol.cs" Link="PanelSchematics\PluginAutomationProtocol.cs" />
     <Compile Include="..\RevitMCP.Addin\PanelSchematics\MovedRows.cs" Link="PanelSchematics\MovedRows.cs" />
+    <Compile Include="..\RevitMCP.Addin\PanelSchematics\PluginCandidates.cs" Link="PanelSchematics\PluginCandidates.cs" />
     <Compile Include="..\RevitMCP.Addin\Services\LongRunningTools.cs" Link="Services\LongRunningTools.cs" />
     <!-- Ignored-exception diagnostics used by the linked add-in files -->
     <Compile Include="..\RevitMCP.Addin\Diagnostics\Swallowed.cs" Link="Diagnostics\Swallowed.cs" />

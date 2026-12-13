@@ -331,3 +331,94 @@ public class PanelSchematicsMovedRowsTests
         Assert.Null(PanelSchematicsMovedRows.Warning(new List<PanelSchematicsMovedRows.MovedAway>()));
     }
 }
+
+/// <summary>Choosing among loaded PanelSchematicsV2 builds after a hot reload (issue #194).</summary>
+public class PanelSchematicsPluginCandidateTests
+{
+    private static PluginCandidates.Candidate C(int order, int api, string? file, DateTime? time) => new()
+    {
+        LoadOrder = order, ApiVersion = api, AssemblyVersion = "1.0.0.0", Location = file ?? string.Empty, FileTimeUtc = time,
+        Mvid = Guid.NewGuid().ToString()
+    };
+
+    [Fact]
+    public void Newer_build_wins_a_tie_on_api_version_by_file_time()
+    {
+        var old = C(10, 2, @"C:\AppLoader\a\PanelSchematicsV2.dll", new DateTime(2026, 12, 13, 19, 48, 8, DateTimeKind.Utc));
+        var rebuilt = C(20, 2, @"C:\AppLoader\b\PanelSchematicsV2.dll", new DateTime(2026, 12, 13, 20, 6, 19, DateTimeKind.Utc));
+        Assert.Same(rebuilt, PluginCandidates.Choose(new[] { old, rebuilt }, out var reason));
+        Assert.Contains("newest file time", reason);
+        // the order GetAssemblies() returns them in does not matter
+        Assert.Same(rebuilt, PluginCandidates.Choose(new[] { rebuilt, old }, out _));
+    }
+
+    [Fact]
+    public void File_time_beats_load_order()
+    {
+        var newerLoadedFirst = C(5, 2, @"C:\x\new.dll", new DateTime(2026, 12, 13, 21, 0, 0, DateTimeKind.Utc));
+        var olderLoadedLast = C(9, 2, @"C:\x\old.dll", new DateTime(2026, 12, 13, 20, 0, 0, DateTimeKind.Utc));
+        Assert.Same(newerLoadedFirst, PluginCandidates.Choose(new[] { newerLoadedFirst, olderLoadedLast }, out _));
+    }
+
+    [Fact]
+    public void Without_file_times_the_last_loaded_wins()
+    {
+        var first = C(3, 2, null, null);
+        var second = C(7, 2, @"C:\x\b.dll", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Same(second, PluginCandidates.Choose(new[] { second, first }, out var reason));
+        Assert.Contains("loaded last", reason);
+
+        var a = C(3, 2, null, null);
+        var b = C(8, 2, null, null);
+        Assert.Same(b, PluginCandidates.Choose(new[] { b, a }, out _));
+    }
+
+    [Fact]
+    public void Same_file_time_falls_back_to_load_order()
+    {
+        var time = new DateTime(2026, 12, 13, 20, 0, 0, DateTimeKind.Utc);
+        var a = C(1, 2, @"C:\x\a.dll", time);
+        var b = C(2, 2, @"C:\y\b.dll", time);
+        Assert.Same(b, PluginCandidates.Choose(new[] { a, b }, out var reason));
+        Assert.Contains("loaded last", reason);
+    }
+
+    [Fact]
+    public void Higher_api_version_still_wins_over_a_newer_file()
+    {
+        var v2 = C(1, 2, @"C:\x\a.dll", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var v1 = C(2, 1, @"C:\x\b.dll", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Same(v2, PluginCandidates.Choose(new[] { v1, v2 }, out var reason));
+        Assert.Contains("API version", reason);
+    }
+
+    [Fact]
+    public void Single_and_empty()
+    {
+        Assert.Null(PluginCandidates.Choose(Array.Empty<PluginCandidates.Candidate>(), out _));
+        var only = C(0, 2, @"C:\x\a.dll", null);
+        Assert.Same(only, PluginCandidates.Choose(new[] { only }, out _));
+        Assert.Null(PluginCandidates.Warning(only, new[] { only }));
+    }
+
+    [Fact]
+    public void Plugin_block_names_the_answering_assembly_and_warns_about_others()
+    {
+        var old = C(10, 2, @"C:\AppLoader\a\PanelSchematicsV2.dll", new DateTime(2026, 12, 13, 19, 48, 8, DateTimeKind.Utc));
+        var rebuilt = C(20, 2, @"C:\AppLoader\b\PanelSchematicsV2.dll", new DateTime(2026, 12, 13, 20, 6, 19, DateTimeKind.Utc));
+        var all = new[] { old, rebuilt };
+        var chosen = PluginCandidates.Choose(all, out var reason)!;
+        var block = PluginCandidates.Describe(chosen, all, reason);
+        Assert.Equal(@"C:\AppLoader\b\PanelSchematicsV2.dll", (string?)block["location"]);
+        Assert.Equal("2026-12-13 20:06:19Z", (string?)block["fileTimeUtc"]);
+        Assert.Equal(2, (int)block["candidateCount"]!);
+        Assert.Equal("1.0.0.0", (string?)block["assemblyVersion"]);
+        Assert.Equal(2, (int)block["apiVersion"]!);
+        Assert.NotNull((string?)block["mvid"]);
+
+        var warning = PluginCandidates.Warning(chosen, all);
+        Assert.NotNull(warning);
+        Assert.Contains(@"C:\AppLoader\a\PanelSchematicsV2.dll", warning);
+        Assert.Contains("restart Revit", warning);
+    }
+}
