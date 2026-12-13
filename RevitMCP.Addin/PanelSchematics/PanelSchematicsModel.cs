@@ -189,6 +189,118 @@ internal static class PanelSchematicsModel
         public bool ConnectedElements { get; set; } = true;
         public bool DetailItems { get; set; } = true;
         public bool Apply { get; set; }
+
+        /// <summary>Which panels' schematic each view is, filled as detail items are met (one lookup per call).</summary>
+        internal SchematicViewOwners? ViewOwners { get; set; }
+    }
+
+    /// <summary>
+    /// Which panels' schematic a view is, found as the plugin's Kirjuta + Joonista finds it: a plan view named after the
+    /// panel (case ignored, templates included) or the view the panel's record points to. Read-only; any problem gives
+    /// an empty set, which writes as before.
+    /// </summary>
+    internal sealed class SchematicViewOwners
+    {
+        private readonly Document _doc;
+        private readonly Dictionary<long, HashSet<long>> _byView = new();
+        private List<(long Id, string Name)>? _panels;
+        private Dictionary<string, HashSet<long>>? _recorded;
+
+        public SchematicViewOwners(Document doc) => _doc = doc;
+
+        public HashSet<long> Of(ElementId viewId)
+        {
+            if (_byView.TryGetValue(viewId.Value, out var known)) return known;
+            var owners = new HashSet<long>();
+            try
+            {
+                if (_doc.GetElement(viewId) is ViewPlan view)
+                {
+                    LoadPanels();
+                    foreach (var panel in _panels!)
+                        if (string.Equals(view.Name, panel.Name, StringComparison.OrdinalIgnoreCase))
+                            owners.Add(panel.Id);
+                    if (_recorded!.TryGetValue(view.UniqueId, out var recorded))
+                        owners.UnionWith(recorded);
+                }
+            }
+            catch
+            {
+                owners.Clear();
+            }
+            _byView[viewId.Value] = owners;
+            return owners;
+        }
+
+        private void LoadPanels()
+        {
+            if (_panels != null) return;
+            _panels = new List<(long, string)>();
+            _recorded = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
+            var recordStore = Contract.GetStore(Contract.PanelRecordKey);
+            foreach (var panel in new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_ElectricalEquipment)
+                         .OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
+            {
+                _panels.Add((panel.Id.Value, panel.Name ?? string.Empty));
+                try
+                {
+                    var state = PanelSchematicsStorage.Read(panel, recordStore);
+                    if (!state.Readable || !state.Exists) continue;
+                    if (PanelRecordPayload.TryParse(state.Text("PanelRecordJson"), out var record) != RowGroupsPayload.ParseStatus.Ok
+                        || record == null || !string.Equals(record.PanelUniqueId, panel.UniqueId, StringComparison.Ordinal))
+                        continue;
+                    if (!_recorded.TryGetValue(record.ViewUniqueId, out var set))
+                        _recorded[record.ViewUniqueId] = set = new HashSet<long>();
+                    set.Add(panel.Id.Value);
+                }
+                catch
+                {
+                    // an unreadable record: the view name alone decides
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The circuit's detail items that may receive its values: a symbol left on ANOTHER panel's schematic when the
+    /// circuit was moved (PanelSchematics #92) is skipped, as the plugin does, and listed in <paramref name="warnings"/>.
+    /// </summary>
+    private static List<FamilyInstance> SyncableDetailItems(Document doc, ElectricalSystem circuit, List<FamilyInstance> items,
+        RowWriteOptions options, List<string> warnings)
+    {
+        if (items.Count == 0) return items;
+        long? panelId;
+        try { panelId = circuit.BaseEquipment?.Id.Value; }
+        catch { return items; }
+        if (!panelId.HasValue) return items;
+
+        options.ViewOwners ??= new SchematicViewOwners(doc);
+        var kept = new List<FamilyInstance>();
+        var skippedViews = new SortedSet<string>(StringComparer.Ordinal);
+        int skipped = 0;
+        foreach (var item in items)
+        {
+            HashSet<long> owners;
+            try
+            {
+                var viewId = item.OwnerViewId;
+                owners = viewId == null || viewId == ElementId.InvalidElementId ? new HashSet<long>() : options.ViewOwners.Of(viewId);
+            }
+            catch { owners = new HashSet<long>(); }
+            if (PanelSchematicsMovedRows.MaySyncDrawnSymbol(owners, panelId))
+            {
+                kept.Add(item);
+                continue;
+            }
+            skipped++;
+            try { skippedViews.Add(doc.GetElement(item.OwnerViewId)?.Name ?? item.OwnerViewId.Value.ToString(CultureInfo.InvariantCulture)); }
+            catch { /* name only for the message */ }
+        }
+        if (skipped > 0)
+            warnings.Add($"Circuit {circuit.Id.Value}: {skipped} detail item(s) on another panel's schematic ({string.Join(", ", skippedViews)}) " +
+                         "were not written: the circuit was moved to another panel and those symbols are left over from the old one. " +
+                         "The user resolves them in the Kilbiskeemid window (Kirjuta + Joonista on that panel asks); do not delete them.");
+        return kept;
     }
 
     /// <summary>
@@ -201,7 +313,7 @@ internal static class PanelSchematicsModel
         var writes = new List<ParameterWrite>();
         var rowId = RowIdOf(circuit);
         var detailItems = options.DetailItems && rowId.Length > 0 && detailItemsByRowId.TryGetValue(rowId, out var found)
-            ? found
+            ? SyncableDetailItems(doc, circuit, found, options, warnings)
             : new List<FamilyInstance>();
         var connected = new List<Element>();
         if (options.ConnectedElements)

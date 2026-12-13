@@ -220,6 +220,14 @@ internal static class PluginActionExecutor
                                  ? ", some of them with invisible characters (deliberate hand edits)" : "") + ".");
         }
 
+        // Circuits moved to another panel (PanelSchematics #92): the plugin leaves their symbols on the drawing; the user decides
+        var moved = PanelSchematicsMovedRows.Read(answer.Data);
+        if (moved.Count > 0)
+        {
+            data["movedAway"] = answer.Data["movedAway"]!.DeepClone();
+            warnings.Add(PanelSchematicsMovedRows.Warning(moved)!);
+        }
+
         sw.Stop();
         var status = Protocol.ToolStatus(answer);
         return new McpToolResult

@@ -9,11 +9,11 @@ namespace RevitMCP.Addin.PanelSchematics;
 public static class PanelSchematicsContract
 {
     /// <summary>
-    /// Plugin commit this contract was read from. b556c25 (Version2 after PanelSchematics PRs #94-#97) has automation
-    /// API 2 (snapshot, selfTest, requireDocument), quiet failure logging and the wider drawing-conflict check; none of
-    /// them changes a stored format.
+    /// Plugin commit this contract was read from. 88c2927 (Version2 after PanelSchematics PRs #94-#98) has automation
+    /// API 2 (snapshot, selfTest, requireDocument), quiet failure logging, the wider drawing-conflict check and
+    /// movedAway for circuits moved to another panel; none of them changes a stored format.
     /// </summary>
-    public const string PluginSourceRevision = "Version2 @ b556c25 (2026-12-13, PRs #94-#97), automation API 2";
+    public const string PluginSourceRevision = "Version2 @ 88c2927 (2026-12-13, PRs #94-#98), automation API 2";
 
     public enum FieldType { Text, Whole, Number, YesNo }
 
@@ -337,6 +337,7 @@ public static class PanelSchematicsContract
         "Writes are refused while the plugin's Kilbiskeemid window is open: it keeps the table in memory and its next save would overwrite the change. Ask the user to close it.",
         "The data writes do not redraw. To redraw, call revit_panelschematics_preview_draw then revit_panelschematics_draw with the rows (operation=draw is Kirjuta + Joonista, updateValues is Uuenda väärtused): the plugin itself draws, so it must be loaded and the document active. If it is not, ask the user to run Kirjuta + Joonista in the plugin.",
         "When draw reports conflicts (values changed by hand on the drawing: Samm, Phase, Group Nr/Name, breaker, kW, Lisa kW, wire type, Klemmi Nr), show result.conflictTable (drawingShown against table) and ask the user which to keep. useTable overwrites the hand edits; never choose it yourself. For breaker, kW, Lisa kW and wire type the draw also needs overwriteFields naming the fields the user chose. A drawing value with invisible characters is a deliberate hand edit.",
+        "When draw lists movedAway (symbols of circuits now on another panel), tell the user to resolve them in the Kilbiskeemid window (Kirjuta + Joonista on that panel asks: empty row, reserve, or remove and renumber). Never delete those symbols or renumber rows for them yourself.",
         "Rea Nr and Sümbol are never written to detail items: Kirjuta + Joonista compares them with the row to decide which symbols to move or replace. A write that changes them on a drawn row lists the row in needsRedraw; pass those rows to revit_panelschematics_draw (or tell the user to tick them and run Kirjuta + Joonista).",
         "To reorder rows use revit_panelschematics_move_rows: it moves groups as one block and numbers every row 1..n like dragging in the plugin. Do not renumber rows one by one with set_circuit_rows.",
         "Legacy stores (PanelOverviewValues, PanelInfoLinks) and the picker histories are read-only here.",
