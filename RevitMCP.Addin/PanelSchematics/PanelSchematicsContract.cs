@@ -9,10 +9,11 @@ namespace RevitMCP.Addin.PanelSchematics;
 public static class PanelSchematicsContract
 {
     /// <summary>
-    /// Plugin commit this contract was read from. cd6283a (PanelSchematics PR #94 into Version2) adds automation API 2
-    /// (snapshot, selfTest, requireDocument) and changes no stored format.
+    /// Plugin commit this contract was read from. b556c25 (Version2 after PanelSchematics PRs #94-#97) has automation
+    /// API 2 (snapshot, selfTest, requireDocument), quiet failure logging and the wider drawing-conflict check; none of
+    /// them changes a stored format.
     /// </summary>
-    public const string PluginSourceRevision = "Version2 + PR #94 @ cd6283a (2026-12-13), automation API 2";
+    public const string PluginSourceRevision = "Version2 @ b556c25 (2026-12-13, PRs #94-#97), automation API 2";
 
     public enum FieldType { Text, Whole, Number, YesNo }
 
