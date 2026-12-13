@@ -131,6 +131,7 @@ internal static class PluginTestExecutor
     private static McpToolResult Result(McpToolRequest request, PluginAutomation.Entry entry, PluginAutomationProtocol.Answer answer,
         List<string> warnings, Stopwatch sw)
     {
+        entry.AddWarnings(warnings);
         if (answer.ApiVersion is { } reported && reported != entry.ApiVersion)
             warnings.Add($"The plugin reported API version {reported}, its type says {entry.ApiVersion}.");
 
@@ -144,7 +145,7 @@ internal static class PluginTestExecutor
             Message = answer.Message,
             Data = new JObject
             {
-                ["plugin"] = new JObject { ["assemblyVersion"] = entry.AssemblyVersion, ["apiVersion"] = entry.ApiVersion },
+                ["plugin"] = entry.Describe(),
                 ["result"] = answer.Data
             },
             Warnings = warnings,

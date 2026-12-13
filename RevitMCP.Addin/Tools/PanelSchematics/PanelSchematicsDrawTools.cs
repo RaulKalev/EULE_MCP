@@ -200,12 +200,13 @@ internal static class PluginActionExecutor
     private static McpToolResult Result(McpToolRequest request, Stopwatch sw, PluginAutomation.Entry entry,
         Protocol.Answer answer, List<string> warnings)
     {
+        entry.AddWarnings(warnings);
         if (answer.ApiVersion is { } reported && reported != entry.ApiVersion)
             warnings.Add($"The plugin reported API version {reported}, its type says {entry.ApiVersion}.");
 
         var data = new JObject
         {
-            ["plugin"] = new JObject { ["assemblyVersion"] = entry.AssemblyVersion, ["apiVersion"] = entry.ApiVersion },
+            ["plugin"] = entry.Describe(),
             ["result"] = answer.Data
         };
         var conflicts = Protocol.ReadConflicts(answer);

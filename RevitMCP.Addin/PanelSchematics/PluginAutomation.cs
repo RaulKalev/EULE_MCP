@@ -1,5 +1,7 @@
+using System.IO;
 using System.Reflection;
 using Autodesk.Revit.UI;
+using Newtonsoft.Json.Linq;
 
 namespace RevitMCP.Addin.PanelSchematics;
 
@@ -13,8 +15,21 @@ internal static class PluginAutomation
     public sealed class Entry
     {
         public MethodInfo Run { get; init; } = null!;
-        public int ApiVersion { get; init; }
-        public string AssemblyVersion { get; init; } = string.Empty;
+        public int ApiVersion => Candidate.ApiVersion;
+        public string AssemblyVersion => Candidate.AssemblyVersion;
+        public PluginCandidates.Candidate Candidate { get; init; } = null!;
+        public IReadOnlyList<PluginCandidates.Candidate> All { get; init; } = Array.Empty<PluginCandidates.Candidate>();
+        public string ChosenBy { get; init; } = string.Empty;
+
+        /// <summary>The <c>plugin</c> block of every result: which assembly answered (path, file time, version) and how it was chosen.</summary>
+        public JObject Describe() => PluginCandidates.Describe(Candidate, All, ChosenBy);
+
+        /// <summary>Adds the several-builds-loaded warning, when it applies.</summary>
+        public void AddWarnings(List<string> warnings)
+        {
+            if (PluginCandidates.Warning(Candidate, All) is { } warning)
+                warnings.Add(warning);
+        }
     }
 
     /// <summary>
@@ -22,18 +37,22 @@ internal static class PluginAutomation
     /// <see cref="PluginAutomationProtocol.RequiredApiVersion"/> for draw and createPages,
     /// <see cref="PluginAutomationProtocol.TestApiVersion"/> for snapshot, selfTest and requests with requireDocument.
     /// <paramref name="purpose"/> completes "the connector cannot …" in the message, <paramref name="userAlternative"/> what
-    /// the user can do in the plugin instead.
+    /// the user can do in the plugin instead. When a hot reload left several builds loaded, the newest one is chosen
+    /// (<see cref="PluginCandidates.Choose"/>, issue #194).
     /// </summary>
     public static Entry? Find(out string? error, out string? status, int requiredApiVersion = PluginAutomationProtocol.RequiredApiVersion,
         string purpose = "draw", string userAlternative = "run Kirjuta + Joonista in the plugin")
     {
         error = null;
         status = null;
-        var candidates = new List<Entry>();
+        var candidates = new List<PluginCandidates.Candidate>();
+        var runs = new Dictionary<PluginCandidates.Candidate, MethodInfo>();
         bool pluginLoaded = false;
 
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+        for (int order = 0; order < assemblies.Length; order++)
         {
+            var assembly = assemblies[order];
             AssemblyName name;
             try { name = assembly.GetName(); }
             catch { continue; }
@@ -58,10 +77,34 @@ internal static class PluginAutomation
             }
             catch { version = 0; }
 
-            candidates.Add(new Entry { Run = run, ApiVersion = version, AssemblyVersion = name.Version?.ToString() ?? string.Empty });
+            string location = string.Empty;
+            DateTime? fileTime = null;
+            try
+            {
+                location = assembly.IsDynamic ? string.Empty : assembly.Location ?? string.Empty;
+                if (location.Length > 0 && File.Exists(location))
+                    fileTime = File.GetLastWriteTimeUtc(location);
+            }
+            catch { /* loaded from bytes, or no access: load order decides */ }
+
+            string mvid = string.Empty;
+            try { mvid = assembly.ManifestModule.ModuleVersionId.ToString(); }
+            catch { mvid = string.Empty; }
+
+            var candidate = new PluginCandidates.Candidate
+            {
+                LoadOrder = order,
+                ApiVersion = version,
+                AssemblyVersion = name.Version?.ToString() ?? string.Empty,
+                Location = location,
+                FileTimeUtc = fileTime,
+                Mvid = mvid
+            };
+            candidates.Add(candidate);
+            runs[candidate] = run;
         }
 
-        var best = candidates.OrderByDescending(c => c.ApiVersion).FirstOrDefault();
+        var best = PluginCandidates.Choose(candidates, out var reason);
         if (best == null)
         {
             status = "plugin_unavailable";
@@ -78,10 +121,11 @@ internal static class PluginAutomation
         if (versionProblem != null)
         {
             status = "plugin_unavailable";
-            error = versionProblem;
+            error = versionProblem + $" (Plugin build found: {(best.Location.Length > 0 ? best.Location : "loaded from bytes")}" +
+                    (candidates.Count > 1 ? $", one of {candidates.Count} loaded builds" : "") + ".)";
             return null;
         }
-        return best;
+        return new Entry { Run = runs[best], Candidate = best, All = candidates, ChosenBy = reason };
     }
 
     /// <summary>Runs one request; exceptions thrown by the plugin come back as a failed answer.</summary>
