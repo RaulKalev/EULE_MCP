@@ -118,6 +118,8 @@ public class App : IExternalApplication
             handler.RegisterTool(new PanelSchematicsDrawTool());
             handler.RegisterTool(new PanelSchematicsPreviewCreatePagesTool());
             handler.RegisterTool(new PanelSchematicsCreatePagesTool());
+            handler.RegisterTool(new PanelSchematicsSnapshotTool());
+            handler.RegisterTool(new PanelSchematicsSelfTestTool());
             handler.RegisterTool(new GetElementRoomsTool());
             handler.RegisterTool(new GetRoomBoundariesTool());
             handler.RegisterTool(new RevitMCP.Addin.Tools.ModelPages.PublishPageTool());

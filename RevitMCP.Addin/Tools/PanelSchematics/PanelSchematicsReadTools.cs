@@ -94,7 +94,10 @@ public sealed class PanelSchematicsGuideTool : IRevitMcpTool
                     "revit_panelschematics_preview_set_row_groups / revit_panelschematics_set_row_groups: row groups of a panel.",
                     "revit_panelschematics_preview_move_rows / revit_panelschematics_move_rows: move rows (groups stay together) and renumber Rea nr 1..n.",
                     "revit_panelschematics_preview_draw / revit_panelschematics_draw: run the plugin's Kirjuta + Joonista (draw) or Uuenda väärtused (updateValues) on rows; needs the plugin loaded.",
-                    "revit_panelschematics_preview_create_pages / revit_panelschematics_create_pages: create a panel's missing page views and sheets through the plugin (Loo puuduvad)."
+                    "revit_panelschematics_preview_create_pages / revit_panelschematics_create_pages: create a panel's missing page views and sheets through the plugin (Loo puuduvad).",
+                    "The plugin tools above take an optional requireDocument (plugin automation API 2): the plugin refuses unless the active document's title or path contains it.",
+                    "revit_panelschematics_snapshot: the plugin's read-only data snapshot (Andmete koopia), optionally saved to a .json file; plugin automation API 2.",
+                    "revit_panelschematics_self_test: the plugin's storage self test, always rolled back; only on a copy of the test project, requireDocument required; plugin automation API 2."
                 }
             }
         };

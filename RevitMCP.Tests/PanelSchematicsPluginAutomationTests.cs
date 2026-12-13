@@ -86,4 +86,111 @@ public class PanelSchematicsPluginAutomationTests
         Assert.Null(Protocol.CheckApiVersion(Protocol.RequiredApiVersion));
         Assert.Null(Protocol.CheckApiVersion(Protocol.RequiredApiVersion + 1));
     }
+
+    [Fact]
+    public void Draw_tools_still_accept_a_version_1_plugin()
+    {
+        Assert.Equal(1, Protocol.RequiredApiVersion);
+        Assert.Null(Protocol.CheckApiVersion(1));
+        Assert.Null(Protocol.CheckApiVersion(2));
+    }
+
+    [Fact]
+    public void Test_operations_need_api_version_2()
+    {
+        Assert.Equal(2, Protocol.TestApiVersion);
+        var problem = Protocol.CheckApiVersion(1, Protocol.TestApiVersion);
+        Assert.NotNull(problem);
+        Assert.Contains("Update the plugin", problem);
+        Assert.NotNull(Protocol.CheckApiVersion(null, Protocol.TestApiVersion));
+        Assert.Null(Protocol.CheckApiVersion(2, Protocol.TestApiVersion));
+        Assert.Null(Protocol.CheckApiVersion(3, Protocol.TestApiVersion));
+    }
+
+    [Fact]
+    public void Version_1_requests_are_unchanged_without_requireDocument()
+    {
+        Assert.Equal("{\"operation\":\"draw\",\"panel\":\"123\",\"dryRun\":true,\"onDrawingConflict\":\"stop\"}",
+            Protocol.BuildRequest("draw", "123", null, "stop", dryRun: true));
+        Assert.Equal("{\"operation\":\"createPages\",\"panel\":\"123\",\"dryRun\":false}",
+            Protocol.BuildRequest(Protocol.OpCreatePages, "123", null, null, dryRun: false));
+        Assert.Equal(Protocol.BuildRequest("draw", "123", new JArray("#4"), "useTable", dryRun: false),
+            Protocol.BuildRequest("draw", "123", new JArray("#4"), "useTable", dryRun: false, requireDocument: "  "));
+    }
+
+    [Fact]
+    public void Draw_request_carries_requireDocument_when_given()
+    {
+        var request = JObject.Parse(Protocol.BuildRequest("draw", "123", null, "stop", dryRun: true, requireDocument: " _AITEST "));
+        Assert.Equal("_AITEST", (string?)request["requireDocument"]);
+        Assert.Equal("draw", (string?)request["operation"]);
+    }
+
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData("", false, false)]
+    [InlineData(null, true, true)]
+    [InlineData("  ", true, true)]
+    [InlineData("_A", false, true)]
+    [InlineData("_A", true, true)]
+    [InlineData("_AITEST", false, false)]
+    [InlineData("_AITEST", true, false)]
+    public void RequireDocument_is_checked(string? given, bool required, bool refused)
+        => Assert.Equal(refused, Protocol.CheckRequireDocument(given, required) != null);
+
+    [Fact]
+    public void Snapshot_request_passes_its_options()
+    {
+        var bare = JObject.Parse(Protocol.BuildSnapshotRequest(null, null, overwrite: true, includeSnapshot: true));
+        Assert.Equal("snapshot", (string?)bare["operation"]);
+        Assert.Null(bare["requireDocument"]);
+        Assert.Null(bare["path"]);
+        Assert.Null(bare["overwrite"]);
+        Assert.True((bool)bare["includeSnapshot"]!);
+
+        var saved = JObject.Parse(Protocol.BuildSnapshotRequest("_AITEST", "C:\\AITest\\before.json", overwrite: true, includeSnapshot: false));
+        Assert.Equal("_AITEST", (string?)saved["requireDocument"]);
+        Assert.Equal("C:\\AITest\\before.json", (string?)saved["path"]);
+        Assert.True((bool)saved["overwrite"]!);
+        Assert.False((bool)saved["includeSnapshot"]!);
+    }
+
+    [Fact]
+    public void SelfTest_request_always_carries_requireDocument()
+    {
+        var request = JObject.Parse(Protocol.BuildSelfTestRequest("_AITEST", "456", allowWorkshared: true));
+        Assert.Equal("selfTest", (string?)request["operation"]);
+        Assert.Equal("_AITEST", (string?)request["requireDocument"]);
+        Assert.Equal("456", (string?)request["panel"]);
+        Assert.True((bool)request["allowWorkshared"]!);
+
+        var noPanel = JObject.Parse(Protocol.BuildSelfTestRequest("_AITEST", null, allowWorkshared: false));
+        Assert.Null(noPanel["panel"]);
+        Assert.False((bool)noPanel["allowWorkshared"]!);
+
+        Assert.Throws<ArgumentException>(() => Protocol.BuildSelfTestRequest("", null, false));
+        Assert.Throws<ArgumentException>(() => Protocol.BuildSelfTestRequest("ab", null, false));
+    }
+
+    [Fact]
+    public void SelfTest_warns_when_it_cannot_prove_nothing_persisted()
+    {
+        var clean = Protocol.ParseAnswer(
+            "{\"ok\":true,\"status\":\"done\",\"message\":\"m\",\"apiVersion\":2,\"rollBack\":\"rolledBack\"," +
+            "\"persisted\":{\"unchanged\":true,\"differences\":[]},\"summary\":{\"pass\":10,\"fail\":0}}");
+        Assert.Empty(Protocol.SelfTestWarnings(clean));
+        Assert.Null(Protocol.ToolStatus(clean));
+
+        var dirty = Protocol.ParseAnswer(
+            "{\"ok\":false,\"status\":\"failed\",\"message\":\"m\",\"rollBack\":\"rollBackFailed\"," +
+            "\"persisted\":{\"unchanged\":false},\"summary\":{\"pass\":9,\"fail\":1}}");
+        var warnings = Protocol.SelfTestWarnings(dirty);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains("without saving", warnings[0]);
+        Assert.Equal("plugin_failed", Protocol.ToolStatus(dirty));
+
+        var refused = Protocol.ParseAnswer("{\"ok\":false,\"status\":\"refused\",\"message\":\"requireDocument does not match\"}");
+        Assert.Empty(Protocol.SelfTestWarnings(refused));
+        Assert.Equal("validation_failed", Protocol.ToolStatus(refused));
+    }
 }
