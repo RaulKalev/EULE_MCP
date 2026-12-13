@@ -168,6 +168,21 @@ per value:
   chose to overwrite (e.g. `["circuitBreaker"]`). The tool first runs the plugin's dry run with `stop`; a protected
   conflict whose field is not named refuses the call (`drawing_conflicts`, nothing written).
 - A preview with `useTable` lists the values it would overwrite and warns.
+
+### Circuits moved to another panel
+
+A circuit moved to another panel keeps its `id`, so the symbol drawn for it on the old panel's schematic stays linked
+to it (PanelSchematics #92, PR #98).
+
+- `draw` / `updateValues` on the old panel leave those symbols on the drawing unchanged (no row added, none renumbered,
+  nothing deleted). The plugin lists them in `result.movedAway` (`reaNr` = the slot, `groupNr`, `groupName`,
+  `nowOnPanel`, `handling`), the tool copies them to `movedAway` and warns, and `result.notices` carries the plugin's line.
+- Tell the user to resolve them in the Kilbiskeemid window: Kirjuta + Joonista on that panel asks what becomes of each
+  slot (keep an empty row, add a reserve, remove and renumber, or cancel). The connector never deletes those symbols
+  and does not renumber rows for them.
+- The data writes (`set_circuit_rows`, `edit_empty_rows`, `move_rows`) follow the plugin's rule: a circuit's values are
+  not written into a detail item that sits on another panel's schematic (a plan view named after that panel, case
+  ignored, or the view its panel record points to). Such items are skipped with a warning.
 - Answers from a plugin before PanelSchematics PR #97 have no `field`, `label`, `drawingShown`, … ; the connector works
   `field` out from `parameter` and `drawingShown` from `drawing`.
 - The document must be the active one (`active_document_required` otherwise). Writes are refused while the

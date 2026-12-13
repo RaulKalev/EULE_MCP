@@ -284,3 +284,50 @@ public class PanelSchematicsPluginAutomationTests
         Assert.Equal(string.Empty, Protocol.CleanDrawingValue(null));
     }
 }
+
+/// <summary>Circuits moved to another panel (PanelSchematics #92 / PR #98).</summary>
+public class PanelSchematicsMovedRowsTests
+{
+    [Fact]
+    public void Symbol_on_another_panels_schematic_gets_no_values()
+    {
+        // not a panel schematic, or unknown: as before
+        Assert.True(PanelSchematicsMovedRows.MaySyncDrawnSymbol(null, 5));
+        Assert.True(PanelSchematicsMovedRows.MaySyncDrawnSymbol(new List<long>(), 5));
+        // circuit on no panel: nothing proves the symbol stale
+        Assert.True(PanelSchematicsMovedRows.MaySyncDrawnSymbol(new List<long> { 7 }, null));
+        // on the circuit's own panel's schematic
+        Assert.True(PanelSchematicsMovedRows.MaySyncDrawnSymbol(new List<long> { 7, 5 }, 5));
+        // left on the old panel's schematic
+        Assert.False(PanelSchematicsMovedRows.MaySyncDrawnSymbol(new List<long> { 7 }, 5));
+    }
+
+    [Fact]
+    public void MovedAway_is_read_and_warned_about()
+    {
+        var answer = JObject.Parse(
+            "{\"ok\":true,\"status\":\"dry_run\",\"message\":\"m\",\"movedAway\":[" +
+            "{\"reaNr\":4,\"groupNr\":\"F2\",\"groupName\":\"Valgustus\",\"nowOnPanel\":\"K2\",\"handling\":\"kept on the drawing\"}," +
+            "{\"reaNr\":0,\"groupNr\":null,\"groupName\":null,\"nowOnPanel\":\"ühegi kilbita\",\"handling\":\"kept on the drawing\"}]}");
+        var moved = PanelSchematicsMovedRows.Read(answer);
+        Assert.Equal(2, moved.Count);
+        Assert.Equal(4, moved[0].ReaNr);
+        Assert.Equal("K2", moved[0].NowOnPanel);
+        Assert.Equal("kept on the drawing", moved[0].Handling);
+        Assert.Equal("Rea Nr 4 (F2 Valgustus) → now on K2", moved[0].Text);
+        Assert.Null(moved[1].GroupNr);
+
+        var warning = PanelSchematicsMovedRows.Warning(moved);
+        Assert.NotNull(warning);
+        Assert.Contains("Kilbiskeemid window", warning);
+        Assert.Contains("Do NOT delete", warning);
+        Assert.Contains("Rea Nr 4", warning);
+    }
+
+    [Fact]
+    public void Answer_without_movedAway_has_none()
+    {
+        Assert.Empty(PanelSchematicsMovedRows.Read(JObject.Parse("{\"ok\":true,\"status\":\"done\"}")));
+        Assert.Null(PanelSchematicsMovedRows.Warning(new List<PanelSchematicsMovedRows.MovedAway>()));
+    }
+}
