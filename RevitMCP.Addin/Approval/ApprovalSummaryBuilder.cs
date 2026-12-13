@@ -106,6 +106,9 @@ public static class ApprovalSummaryBuilder
             "revit_panelschematics_draw" => BuildPanelSchematicsDraw(request),
             "revit_panelschematics_create_pages" =>
                 $"PanelSchematics plugin: create the missing schematic page views and sheets of panel '{ToolArguments.GetString(request.Arguments, "panel")}' (Loo puuduvad). One Undo step.",
+            "revit_panelschematics_self_test" =>
+                $"PanelSchematics plugin selfTest on '{ToolArguments.GetString(request.Arguments, "requireDocument")}' (must be a copy of the test project): " +
+                "writes a test entry through each Extensible Storage service and reads it back inside one transaction group that is always rolled back. Nothing persists.",
             "revit_panelschematics_set_circuit_rows" =>
                 $"PanelSchematics: write row values to {CountItems(request, "rows")} circuit(s), their connected elements and schematic detail items (not Rea Nr or Sümbol).",
             "revit_panelschematics_set_panel_data" => BuildPanelSchematicsPanelData(request),

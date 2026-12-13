@@ -11,7 +11,8 @@ records the plugin commit it was read from. **When the plugin changes a schema, 
 update the contract with it.**
 
 Drawing is the exception: the draw and page tools call the plugin's own automation API in the same Revit session
-(see [Drawing through the plugin](#drawing-through-the-plugin)), so drawing has one implementation, the plugin's.
+(see [Drawing through the plugin](#drawing-through-the-plugin)), so drawing has one implementation, the plugin's. So do
+the test tools (see [Testing the plugin through its API](#testing-the-plugin-through-its-api)).
 
 ## Tools
 
@@ -27,6 +28,8 @@ Drawing is the exception: the draw and page tools call the plugin's own automati
 | `revit_panelschematics_preview_move_rows` / `revit_panelschematics_move_rows` | Preview / approval | Move rows (groups stay together) and renumber Rea Nr 1..n, like dragging in the plugin. |
 | `revit_panelschematics_preview_draw` / `revit_panelschematics_draw` | Preview / approval | The plugin's Kirjuta + Joonista (`operation=draw`) or Uuenda väärtused (`updateValues`) on rows. |
 | `revit_panelschematics_preview_create_pages` / `revit_panelschematics_create_pages` | Preview / approval | The plugin's Loo puuduvad for one panel: missing page views and sheets. |
+| `revit_panelschematics_snapshot` | Read-only | The plugin's data snapshot (Andmete koopia), returned in the result only. Plugin API 2. |
+| `revit_panelschematics_self_test` | Approval | The plugin's storage self test, always rolled back. Only on a copy of the test project. Plugin API 2. |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
 `--tool-groups panelschematics`.
@@ -144,9 +147,38 @@ in the plugin's `docs/ai-automation-api.md`.
   Kilbiskeemid window is open, like every other write.
 - Without the plugin, or with a plugin from before the API, the tools answer `plugin_unavailable`: ask the user to
   run *Kirjuta + Joonista* themselves.
+- `requireDocument` (optional on the four draw and page tools): a part of the active document's title or path, at
+  least 3 characters. The plugin refuses and does nothing when the active document does not contain it. It needs
+  plugin automation API 2 (an older plugin would ignore it), so a call with it answers `plugin_unavailable` on a
+  version-1 plugin; without it the request is exactly the version-1 request and any plugin from version 1 on takes it.
 - Pages need the project calibrated in Kilbiskeemide haldus (Kalibreeri); otherwise the plugin refuses.
 - In a plan envelope (`revit_plan_submit`) for `draw`, name the Detail Items category (and Electrical Circuits) rather
   than element ids: the plugin creates new detail items whose ids are not known in advance.
+
+## Testing the plugin through its API
+
+Automation API version 2 of the plugin (PanelSchematics PR #94, `docs/automated-testing.md` there) adds two
+operations for an agent that tests a plugin build in Revit. Both need the plugin with `ApiVersion` 2 or later; with an
+older one they answer `plugin_unavailable` and say to update the plugin. Both work on the active document.
+
+- `revit_panelschematics_snapshot` (read-only, no transaction, no file): `schemaCount`, `entityCount`,
+  `localFileCount`, `problems` (stored data the plugin cannot read) and `snapshot`, the `PanelSchematicsDataSnapshot`
+  that Andmete koopia saves. It comes back in the result only: the connector never sends the plugin's `path` /
+  `overwrite`, so the tool writes no file. `includeSnapshot=false` leaves the body out of the result.
+  `requireDocument` is optional.
+- `revit_panelschematics_self_test` (approval): **only on a copy of the test project**. `requireDocument` is
+  mandatory (e.g. `_AITEST`, a part of the copy's file name). Each Extensible Storage service writes a test entry
+  through its own save method and reads it back inside one TransactionGroup that is always rolled back; a before and
+  after snapshot then proves that nothing persisted. It changes nothing that persists, but runs real transactions
+  (rolled back; the connector keeps them out of its checkpoint, plan and graph trackers). Refused for read-only or
+  busy projects, while the Kilbiskeemid window is open, and for workshared projects unless `allowWorkshared=true`
+  (a detached copy). `panel` picks the panel for the per-panel services (default: the plugin's lowest-id panel).
+  The result has `results[]` per service (`pass`, `fail`, `skipped`), `summary`, `rollBack` and `persisted`. When
+  `rollBack` is not `rolledBack` or `persisted.unchanged` is false the tool warns: close the project **without saving**.
+
+The procedure (snapshot before, self test, draw with `requireDocument`, snapshot after, compare) is in the plugin's
+`docs/automated-testing.md`. Its snapshot steps save files with `path`; through the connector the snapshots come back in
+the result instead, so to use `tools/CompareDataSnapshots.ps1` the user saves them with Andmete koopia in the plugin.
 
 ## Empty-row operations
 
@@ -189,7 +221,8 @@ A row is its identity from `get_panel_table`, a circuit's element id, an empty r
 
 ## Testing
 
-Pure logic (row editing, payload formats, contract lookups) is covered by `PanelSchematicsTests.cs`. The Revit
+Pure logic (row editing, payload formats, contract lookups) is covered by `PanelSchematicsTests.cs`, the plugin
+requests and API version checks by `PanelSchematicsPluginAutomationTests.cs`. The Revit
 side needs a project with panels; a manual pass:
 
 1. `revit_panelschematics_get_panel_table` for a panel and compare with the plugin's table.
@@ -202,4 +235,7 @@ side needs a project with panels; a manual pass:
     the symbols move, Ctrl+Z undoes the whole call. Change a Group Name on the drawing by hand and draw again: it
     stops with `drawing_conflicts`. Repeat on Revit 2024 and 2026.
 3c. `preview_create_pages` / `create_pages` for a panel with more than 21 rows: the missing page appears.
+3d. With a plugin of API 2 and a copy of the test project named `…_AITEST.rvt`: `snapshot requireDocument=_AITEST`,
+    then `self_test requireDocument=_AITEST` (`summary.fail` 0, `rollBack` `rolledBack`, `persisted.unchanged` true),
+    and `draw requireDocument=wrong` is refused. With an API-1 plugin both test tools answer `plugin_unavailable`.
 5. `revit_panelschematics_get_data` before and after a `set_panel_data` call, and check Kilpide ülevaade.

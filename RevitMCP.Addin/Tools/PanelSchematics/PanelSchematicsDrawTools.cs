@@ -118,11 +118,18 @@ internal static class PluginActionExecutor
         else
             operation = Protocol.OpCreatePages;
 
-        var entry = PluginAutomation.Find(out var findError, out var findStatus);
+        // Optional guard (plugin API 2): the plugin refuses when the active document's title/path does not contain it.
+        // A version-1 plugin would ignore it, so a request that carries it needs version 2.
+        var requireDocument = ToolArguments.GetString(request.Arguments, "requireDocument").Trim();
+        if (Protocol.CheckRequireDocument(requireDocument, required: false) is { } requireProblem)
+            return Support.Fail(request, requireProblem);
+
+        var entry = PluginAutomation.Find(out var findError, out var findStatus,
+            requireDocument.Length > 0 ? Protocol.TestApiVersion : Protocol.RequiredApiVersion);
         if (entry == null) return Support.Fail(request, findError!, findStatus);
 
         var requestJson = Protocol.BuildRequest(operation, panel.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            rows, onConflict, dryRun: !apply);
+            rows, onConflict, dryRun: !apply, requireDocument: requireDocument);
         var answer = PluginAutomation.Call(entry, uiapp, requestJson);
 
         var warnings = new List<string>();

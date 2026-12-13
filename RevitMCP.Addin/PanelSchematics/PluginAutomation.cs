@@ -17,8 +17,15 @@ internal static class PluginAutomation
         public string AssemblyVersion { get; init; } = string.Empty;
     }
 
-    /// <summary>The plugin's Run method, or null with the reason (plugin not loaded, too old).</summary>
-    public static Entry? Find(out string? error, out string? status)
+    /// <summary>
+    /// The plugin's Run method, or null with the reason (plugin not loaded, too old). <paramref name="requiredApiVersion"/>:
+    /// <see cref="PluginAutomationProtocol.RequiredApiVersion"/> for draw and createPages,
+    /// <see cref="PluginAutomationProtocol.TestApiVersion"/> for snapshot, selfTest and requests with requireDocument.
+    /// <paramref name="purpose"/> completes "the connector cannot …" in the message, <paramref name="userAlternative"/> what
+    /// the user can do in the plugin instead.
+    /// </summary>
+    public static Entry? Find(out string? error, out string? status, int requiredApiVersion = PluginAutomationProtocol.RequiredApiVersion,
+        string purpose = "draw", string userAlternative = "run Kirjuta + Joonista in the plugin")
     {
         error = null;
         status = null;
@@ -60,14 +67,14 @@ internal static class PluginAutomation
             status = "plugin_unavailable";
             error = pluginLoaded
                 ? "The loaded PanelSchematics plugin has no automation API (or was built for another Revit version), so the " +
-                  "connector cannot draw. Update the plugin to the version with docs/ai-automation-api.md, or ask the user to run " +
-                  "Kirjuta + Joonista in the plugin."
-                : "The PanelSchematics plugin (Kilbiskeemid) is not loaded in this Revit session, so the connector cannot draw. " +
-                  "Ask the user to run it from the plugin instead.";
+                  $"connector cannot {purpose}. Update the plugin to the version with docs/ai-automation-api.md, or ask the user to " +
+                  userAlternative + "."
+                : $"The PanelSchematics plugin (Kilbiskeemid) is not loaded in this Revit session, so the connector cannot {purpose}. " +
+                  "Ask the user to " + userAlternative + " instead.";
             return null;
         }
 
-        var versionProblem = PluginAutomationProtocol.CheckApiVersion(best.ApiVersion);
+        var versionProblem = PluginAutomationProtocol.CheckApiVersion(best.ApiVersion, requiredApiVersion);
         if (versionProblem != null)
         {
             status = "plugin_unavailable";

@@ -7766,6 +7766,10 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_move_rows", args, cancellationToken));
     }
 
+    private const string RequireDocumentDescription =
+        "Optional guard (plugin automation API 2): a part of the active document's title or path, at least 3 characters. The plugin " +
+        "refuses and does nothing when the active document does not contain it. Omit for the version-1 behaviour.";
+
     private const string DrawOperationDescription =
         "draw (default) = the plugin's Kirjuta + Joonista: write the rows to the circuits, then place or update their symbols. " +
         "updateValues = Uuenda väärtused: write and update the drawn rows' values, booleans left as drawn.";
@@ -7783,6 +7787,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description(DrawOperationDescription)] string? operation = null,
         [Description(DrawRowsDescription)] object? rows = null,
         [Description(DrawConflictDescription)] string? onDrawingConflict = null,
+        [Description(RequireDocumentDescription)] string? requireDocument = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
@@ -7791,7 +7796,8 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             ["panel"] = panel,
             ["operation"] = operation ?? string.Empty,
             ["rows"] = ToJToken(rows),
-            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty
+            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty,
+            ["requireDocument"] = requireDocument ?? string.Empty
         };
         args["document"] = document ?? string.Empty;
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_preview_draw", args, cancellationToken));
@@ -7804,6 +7810,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         [Description(DrawOperationDescription)] string? operation = null,
         [Description(DrawRowsDescription)] object? rows = null,
         [Description(DrawConflictDescription)] string? onDrawingConflict = null,
+        [Description(RequireDocumentDescription)] string? requireDocument = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
@@ -7812,7 +7819,8 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             ["panel"] = panel,
             ["operation"] = operation ?? string.Empty,
             ["rows"] = ToJToken(rows),
-            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty
+            ["onDrawingConflict"] = onDrawingConflict ?? string.Empty,
+            ["requireDocument"] = requireDocument ?? string.Empty
         };
         args["document"] = document ?? string.Empty;
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_draw", args, cancellationToken));
@@ -7822,10 +7830,11 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
      Description("Previews the PanelSchematics plugin's Loo puuduvad (Kilbiskeemide haldus) for one panel WITHOUT changing anything: the pages its rows need (21 rows per page) and which page views and sheets are missing. Needs the plugin loaded and the document active.")]
     public async Task<string> PanelSchematicsPreviewCreatePages(
         [Description(PanelArgDescription)] string panel,
+        [Description(RequireDocumentDescription)] string? requireDocument = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
-        var args = new Dictionary<string, object?> { ["panel"] = panel };
+        var args = new Dictionary<string, object?> { ["panel"] = panel, ["requireDocument"] = requireDocument ?? string.Empty };
         args["document"] = document ?? string.Empty;
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_preview_create_pages", args, cancellationToken));
     }
@@ -7834,12 +7843,49 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
      Description("Creates the missing schematic page views and sheets of one panel through the PanelSchematics plugin, like Kilbiskeemide haldus → Loo puuduvad. Requires approval; the project must be calibrated in the plugin. One Undo step. Refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_create_pages first.")]
     public async Task<string> PanelSchematicsCreatePages(
         [Description(PanelArgDescription)] string panel,
+        [Description(RequireDocumentDescription)] string? requireDocument = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
-        var args = new Dictionary<string, object?> { ["panel"] = panel };
+        var args = new Dictionary<string, object?> { ["panel"] = panel, ["requireDocument"] = requireDocument ?? string.Empty };
         args["document"] = document ?? string.Empty;
         return FormatResult(await pipeClient.SendAsync("revit_panelschematics_create_pages", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_snapshot", ReadOnly = true),
+     Description("Takes the PanelSchematics plugin's data snapshot (Seaded → Andmed → Andmete koopia) of the active document WITHOUT changing the model or any file: every plugin Extensible Storage schema and entity, schemaCount, entityCount and problems (data the plugin cannot read), returned in the result only. Needs the plugin loaded with automation API version 2 and the document active.")]
+    public async Task<string> PanelSchematicsSnapshot(
+        [Description("Optional guard: a part of the active document's title or path (at least 3 characters, e.g. _AITEST). The plugin refuses when the active document does not contain it.")] string? requireDocument = null,
+        [Description("Return the snapshot body in the result. Default true; false returns only the counts and problems.")] bool includeSnapshot = true,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["requireDocument"] = requireDocument ?? string.Empty,
+            ["includeSnapshot"] = includeSnapshot
+        };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_snapshot", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_panelschematics_self_test"),
+     Description("Runs the PanelSchematics plugin's selfTest ONLY on a copy of the test project, never on a live project. Requires approval. Each Extensible Storage service writes a test entry through its own save method and reads it back inside one TransactionGroup that is always rolled back; a before/after snapshot then proves nothing persisted. It changes nothing that persists, but runs real transactions that are rolled back. requireDocument is mandatory. Refused for read-only, workshared (unless allowWorkshared) or busy projects and while the plugin's Kilbiskeemid window is open. If result.rollBack is not rolledBack or result.persisted.unchanged is false, tell the user to close the project WITHOUT saving. Needs the plugin's automation API version 2. See the plugin's docs/automated-testing.md.")]
+    public async Task<string> PanelSchematicsSelfTest(
+        [Description("Required: a part of the test copy's file name or title (at least 3 characters, e.g. _AITEST). The plugin refuses when the active document does not contain it.")] string requireDocument,
+        [Description("Optional panel for the per-panel services: element id or name. Default: the plugin takes the lowest-id panel.")] string? panel = null,
+        [Description("Allow a workshared project: only for a detached copy that keeps its worksets. Default false.")] bool allowWorkshared = false,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["requireDocument"] = requireDocument,
+            ["panel"] = panel ?? string.Empty,
+            ["allowWorkshared"] = allowWorkshared
+        };
+        args["document"] = document ?? string.Empty;
+        return FormatResult(await pipeClient.SendAsync("revit_panelschematics_self_test", args, cancellationToken));
     }
 
     // ── Checkpoints: Revit warnings, change diff and rollback (#98) ──────────────────────────

@@ -145,7 +145,9 @@ approval and is refused while the plugin's table window is open. Reorder rows wi
 (groups stay together, Rea Nr 1..n), not one `set_circuit_rows` at a time. The data writes do not draw: pass the rows
 a write lists in `needsRedraw` to `revit_panelschematics_draw` (preview first), which runs the plugin's own Kirjuta +
 Joonista; it needs the plugin loaded and the document active. On `drawing_conflicts` ask the user which values to
-keep; on `plugin_unavailable` ask them to run Kirjuta + Joonista themselves. The storage formats live in
+keep; on `plugin_unavailable` ask them to run Kirjuta + Joonista themselves. To test a plugin build, use
+`revit_panelschematics_snapshot` and `revit_panelschematics_self_test` (plugin API 2) only on a copy of the test
+project, always with `requireDocument`. The storage formats live in
 `RevitMCP.Addin/PanelSchematics/PanelSchematicsContract.cs` and must follow the plugin's source.
 
 ## Annotation lines and checks
