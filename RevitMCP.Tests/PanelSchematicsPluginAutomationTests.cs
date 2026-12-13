@@ -139,20 +139,23 @@ public class PanelSchematicsPluginAutomationTests
         => Assert.Equal(refused, Protocol.CheckRequireDocument(given, required) != null);
 
     [Fact]
-    public void Snapshot_request_passes_its_options()
+    public void Snapshot_request_is_read_only()
     {
-        var bare = JObject.Parse(Protocol.BuildSnapshotRequest(null, null, overwrite: true, includeSnapshot: true));
+        var bare = JObject.Parse(Protocol.BuildSnapshotRequest(null, includeSnapshot: true));
         Assert.Equal("snapshot", (string?)bare["operation"]);
         Assert.Null(bare["requireDocument"]);
-        Assert.Null(bare["path"]);
-        Assert.Null(bare["overwrite"]);
         Assert.True((bool)bare["includeSnapshot"]!);
 
-        var saved = JObject.Parse(Protocol.BuildSnapshotRequest("_AITEST", "C:\\AITest\\before.json", overwrite: true, includeSnapshot: false));
-        Assert.Equal("_AITEST", (string?)saved["requireDocument"]);
-        Assert.Equal("C:\\AITest\\before.json", (string?)saved["path"]);
-        Assert.True((bool)saved["overwrite"]!);
-        Assert.False((bool)saved["includeSnapshot"]!);
+        var guarded = JObject.Parse(Protocol.BuildSnapshotRequest("_AITEST", includeSnapshot: false));
+        Assert.Equal("_AITEST", (string?)guarded["requireDocument"]);
+        Assert.False((bool)guarded["includeSnapshot"]!);
+
+        // Never a file: the plugin's path / overwrite are not part of the connector's request
+        foreach (var request in new[] { bare, guarded })
+        {
+            Assert.Null(request["path"]);
+            Assert.Null(request["overwrite"]);
+        }
     }
 
     [Fact]

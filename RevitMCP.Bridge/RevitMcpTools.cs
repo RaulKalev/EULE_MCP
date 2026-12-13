@@ -7853,20 +7853,16 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_panelschematics_snapshot", ReadOnly = true),
-     Description("Takes the PanelSchematics plugin's data snapshot (Seaded → Andmed → Andmete koopia) of the active document WITHOUT changing the model: every plugin Extensible Storage schema and entity, schemaCount, entityCount and problems (data the plugin cannot read). path also saves the same .json file Andmete koopia writes, for comparing before and after a test. Needs the plugin loaded with automation API version 2 and the document active.")]
+     Description("Takes the PanelSchematics plugin's data snapshot (Seaded → Andmed → Andmete koopia) of the active document WITHOUT changing the model or any file: every plugin Extensible Storage schema and entity, schemaCount, entityCount and problems (data the plugin cannot read), returned in the result only. Needs the plugin loaded with automation API version 2 and the document active.")]
     public async Task<string> PanelSchematicsSnapshot(
         [Description("Optional guard: a part of the active document's title or path (at least 3 characters, e.g. _AITEST). The plugin refuses when the active document does not contain it.")] string? requireDocument = null,
-        [Description("Optional absolute path of a .json file to save the snapshot to. An existing file is refused unless overwrite=true.")] string? path = null,
-        [Description("Replace the file at path if it exists. Default false.")] bool overwrite = false,
-        [Description("Return the snapshot body in the result. Default true; pass false with path to keep the result small.")] bool includeSnapshot = true,
+        [Description("Return the snapshot body in the result. Default true; false returns only the counts and problems.")] bool includeSnapshot = true,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
         var args = new Dictionary<string, object?>
         {
             ["requireDocument"] = requireDocument ?? string.Empty,
-            ["path"] = path ?? string.Empty,
-            ["overwrite"] = overwrite,
             ["includeSnapshot"] = includeSnapshot
         };
         args["document"] = document ?? string.Empty;

@@ -28,7 +28,7 @@ the test tools (see [Testing the plugin through its API](#testing-the-plugin-thr
 | `revit_panelschematics_preview_move_rows` / `revit_panelschematics_move_rows` | Preview / approval | Move rows (groups stay together) and renumber Rea Nr 1..n, like dragging in the plugin. |
 | `revit_panelschematics_preview_draw` / `revit_panelschematics_draw` | Preview / approval | The plugin's Kirjuta + Joonista (`operation=draw`) or Uuenda väärtused (`updateValues`) on rows. |
 | `revit_panelschematics_preview_create_pages` / `revit_panelschematics_create_pages` | Preview / approval | The plugin's Loo puuduvad for one panel: missing page views and sheets. |
-| `revit_panelschematics_snapshot` | Read-only | The plugin's data snapshot (Andmete koopia), optionally saved to a `.json` file. Plugin API 2. |
+| `revit_panelschematics_snapshot` | Read-only | The plugin's data snapshot (Andmete koopia), returned in the result only. Plugin API 2. |
 | `revit_panelschematics_self_test` | Approval | The plugin's storage self test, always rolled back. Only on a copy of the test project. Plugin API 2. |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
@@ -161,10 +161,11 @@ Automation API version 2 of the plugin (PanelSchematics PR #94, `docs/automated-
 operations for an agent that tests a plugin build in Revit. Both need the plugin with `ApiVersion` 2 or later; with an
 older one they answer `plugin_unavailable` and say to update the plugin. Both work on the active document.
 
-- `revit_panelschematics_snapshot` (read-only, no transaction): `schemaCount`, `entityCount`, `localFileCount`,
-  `problems` (stored data the plugin cannot read) and `snapshot`, the `PanelSchematicsDataSnapshot` that Andmete
-  koopia saves. `path` (absolute, `.json`) also saves that file; an existing file only with `overwrite=true`.
-  `includeSnapshot=false` leaves the body out of the result. `requireDocument` is optional.
+- `revit_panelschematics_snapshot` (read-only, no transaction, no file): `schemaCount`, `entityCount`,
+  `localFileCount`, `problems` (stored data the plugin cannot read) and `snapshot`, the `PanelSchematicsDataSnapshot`
+  that Andmete koopia saves. It comes back in the result only: the connector never sends the plugin's `path` /
+  `overwrite`, so the tool writes no file. `includeSnapshot=false` leaves the body out of the result.
+  `requireDocument` is optional.
 - `revit_panelschematics_self_test` (approval): **only on a copy of the test project**. `requireDocument` is
   mandatory (e.g. `_AITEST`, a part of the copy's file name). Each Extensible Storage service writes a test entry
   through its own save method and reads it back inside one TransactionGroup that is always rolled back; a before and
@@ -175,8 +176,9 @@ older one they answer `plugin_unavailable` and say to update the plugin. Both wo
   The result has `results[]` per service (`pass`, `fail`, `skipped`), `summary`, `rollBack` and `persisted`. When
   `rollBack` is not `rolledBack` or `persisted.unchanged` is false the tool warns: close the project **without saving**.
 
-The procedure (snapshot before, self test, draw with `requireDocument`, snapshot after, compare the two files with the
-plugin's `tools/CompareDataSnapshots.ps1`) is in the plugin's `docs/automated-testing.md`.
+The procedure (snapshot before, self test, draw with `requireDocument`, snapshot after, compare) is in the plugin's
+`docs/automated-testing.md`. Its snapshot steps save files with `path`; through the connector the snapshots come back in
+the result instead, so to use `tools/CompareDataSnapshots.ps1` the user saves them with Andmete koopia in the plugin.
 
 ## Empty-row operations
 

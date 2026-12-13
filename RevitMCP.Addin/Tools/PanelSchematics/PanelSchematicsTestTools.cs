@@ -17,9 +17,8 @@ public sealed class PanelSchematicsSnapshotTool : IRevitMcpTool
     public string Name => "revit_panelschematics_snapshot";
     public string Description =>
         "Takes the PanelSchematics plugin's data snapshot (Seaded → Andmed → Andmete koopia) of the active document WITHOUT changing " +
-        "the model: every plugin Extensible Storage schema and entity, with counts and the data the plugin cannot read (problems). " +
-        "path (absolute .json) also saves the same file Andmete koopia writes (an existing file only with overwrite=true); " +
-        "includeSnapshot=false leaves the body out of the result. requireDocument: the plugin refuses unless the active document's " +
+        "the model or any file: every plugin Extensible Storage schema and entity, with counts and the data the plugin cannot read " +
+        "(problems), returned in the result only. includeSnapshot=false leaves the body out of the result. requireDocument: the plugin refuses unless the active document's " +
         "title or path contains it. Needs plugin automation API version 2.";
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Electrical;
@@ -64,8 +63,6 @@ internal static class PluginTestExecutor
         if (entry == null) return Support.Fail(request, findError!, findStatus);
 
         var requestJson = Protocol.BuildSnapshotRequest(requireDocument,
-            ToolArguments.GetString(request.Arguments, "path"),
-            ToolArguments.GetBool(request.Arguments, "overwrite"),
             ToolArguments.GetBool(request.Arguments, "includeSnapshot", true));
         var answer = PluginAutomation.Call(entry, uiapp, requestJson);
 

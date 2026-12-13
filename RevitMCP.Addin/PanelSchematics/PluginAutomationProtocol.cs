@@ -100,17 +100,14 @@ public static class PluginAutomationProtocol
         return request.ToString(Formatting.None);
     }
 
-    /// <summary>A snapshot request (API version 2): read-only; <paramref name="path"/> also saves it as a .json file.</summary>
-    public static string BuildSnapshotRequest(string? requireDocument, string? path, bool overwrite, bool includeSnapshot)
+    /// <summary>
+    /// A snapshot request (API version 2), strictly read-only: the plugin's <c>path</c> / <c>overwrite</c> (save to a file)
+    /// are never sent, so the snapshot comes back in the answer only.
+    /// </summary>
+    public static string BuildSnapshotRequest(string? requireDocument, bool includeSnapshot)
     {
         var request = new JObject { ["operation"] = OpSnapshot };
         AddRequireDocument(request, requireDocument);
-        var file = (path ?? string.Empty).Trim();
-        if (file.Length > 0)
-        {
-            request["path"] = file;
-            request["overwrite"] = overwrite;
-        }
         request["includeSnapshot"] = includeSnapshot;
         return request.ToString(Formatting.None);
     }
