@@ -140,9 +140,36 @@ in the plugin's `docs/ai-automation-api.md`.
   the same handlers, as one Undo step named `… (AI)`. Its messages come back in `result.notices`; a question it
   would ask gets the declining answer.
 - The preview tools are the plugin's `dryRun`: which rows it would write (`writesCircuit`) and draw (`draws`).
-- **Drawing conflicts**: when the drawing shows another Samm, Phase, Group Nr or Group Name than the row (edited by
-  hand on the drawing), the call writes nothing and returns status `drawing_conflicts` with the values. Show them to
-  the user; run again with `onDrawingConflict=useTable` only when the user chose the table's values.
+- **Drawing conflicts**: when the drawing shows another value than the row (edited by hand on the drawing), the call
+  writes nothing and returns status `drawing_conflicts`. Show them to the user; run again with
+  `onDrawingConflict=useTable` only when the user chose the table's values. See below.
+
+### Drawing conflicts
+
+The plugin compares every value the draw writes onto the detail items (its `docs/ai-automation-api.md`, section
+"Drawing conflicts"). Each conflict is in `result.conflicts` as the plugin sends it, and in `conflictTable`, one line
+per value:
+
+| Key | Meaning |
+|---|---|
+| `reaNr`, `identity`, `groupNr`, `groupName` | The row. |
+| `field` | `samm`, `phase`, `groupNr`, `groupName`, `circuitBreaker`, `kW` (kW + Lisa kW as drawn), `lisaKW`, `wireType`, `klemmiNr` (updateValues on Revit circuits). |
+| `label`, `parameter` | The plugin's column label (Estonian) and the detail item parameter. |
+| `drawingShown` | The drawing's value without invisible characters, on one line (`result.conflicts[].drawing` is the raw value). |
+| `table` | What the row would write. |
+| `drawingHasInvisibleCharacters` | The drawing's value has U+200B/C/D, U+FEFF, U+2060 or a soft hyphen: a deliberate hand edit. The tool warns. |
+| `drawingValueCanBeKept` | False when the row cannot take the drawing's value (a Revit circuit's kW, a number that is not one, an unknown wire type); `note` says why. |
+| `protected` | `circuitBreaker`, `kW`, `lisaKW` or `wireType`. |
+
+- Show the user `drawingShown` against `table` and ask which to keep. To keep the drawing's values, change the rows
+  first (`revit_panelschematics_set_circuit_rows`), then draw.
+- `onDrawingConflict=useTable` overwrites the hand edits. Never choose it on the user's behalf.
+- For protected fields `revit_panelschematics_draw` with `useTable` also needs `overwriteFields`, the fields the user
+  chose to overwrite (e.g. `["circuitBreaker"]`). The tool first runs the plugin's dry run with `stop`; a protected
+  conflict whose field is not named refuses the call (`drawing_conflicts`, nothing written).
+- A preview with `useTable` lists the values it would overwrite and warns.
+- Answers from a plugin before PanelSchematics PR #97 have no `field`, `label`, `drawingShown`, … ; the connector works
+  `field` out from `parameter` and `drawingShown` from `drawing`.
 - The document must be the active one (`active_document_required` otherwise). Writes are refused while the
   Kilbiskeemid window is open, like every other write.
 - Without the plugin, or with a plugin from before the API, the tools answer `plugin_unavailable`: ask the user to

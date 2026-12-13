@@ -153,6 +153,188 @@ public static class PluginAutomationProtocol
         return warnings;
     }
 
+    // ── Drawing conflicts (plugin docs/ai-automation-api.md, "Drawing conflicts") ──────────────────────────────
+
+    /// <summary>
+    /// Conflict fields whose drawing value the connector never overwrites without the user: hand-typed breakers, loads
+    /// and cable types are deliberate edits, so onDrawingConflict=useTable over them needs the user's own choice, named
+    /// in <c>overwriteFields</c>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ProtectedConflictFields = new[] { "circuitBreaker", "kW", "lisaKW", "wireType" };
+
+    /// <summary>Every conflict field the plugin reports, in its order.</summary>
+    public static readonly IReadOnlyList<string> ConflictFields =
+        new[] { "samm", "phase", "groupNr", "groupName", "circuitBreaker", "kW", "lisaKW", "wireType", "klemmiNr" };
+
+    /// <summary>The conflict field for a detail item parameter, for answers from a plugin that does not send <c>field</c>.</summary>
+    public static string? FieldOfParameter(string? parameter) => (parameter ?? string.Empty).Trim() switch
+    {
+        "Paigaldus - Samm" or "Samm" => "samm",
+        "Phase" => "phase",
+        "Group Nr" => "groupNr",
+        "Group Name" => "groupName",
+        "Circuit Breaker" => "circuitBreaker",
+        "kW" => "kW",
+        "Lisa kW" => "lisaKW",
+        "Wire Type" => "wireType",
+        "Klemmi Nr" => "klemmiNr",
+        _ => null
+    };
+
+    /// <summary>The conflict field key as the plugin spells it, from what a caller typed; null when it is none.</summary>
+    public static string? NormaliseConflictField(string? text)
+    {
+        var value = (text ?? string.Empty).Trim().Replace("_", string.Empty).Replace(" ", string.Empty);
+        if (value.Length == 0) return null;
+        return ConflictFields.FirstOrDefault(f => string.Equals(f, value, StringComparison.OrdinalIgnoreCase))
+               ?? FieldOfParameter(text);
+    }
+
+    /// <summary>Characters that print as nothing (the plugin's DrawingValueComparison.IsInvisible).</summary>
+    public static bool IsInvisible(char c)
+        => c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\uFEFF' || c == '\u00AD' || c == '\u2060';
+
+    /// <summary>The value without invisible characters, on one line, trimmed (the plugin's DrawingValueComparison.Clean).</summary>
+    public static string CleanDrawingValue(string? value)
+    {
+        var visible = new string((value ?? string.Empty).Where(c => !IsInvisible(c)).ToArray());
+        return string.Join(" ", visible.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>One entry of the plugin's <c>conflicts</c>.</summary>
+    public sealed class Conflict
+    {
+        public string Identity { get; init; } = string.Empty;
+        public int? ReaNr { get; init; }
+        public string? GroupNr { get; init; }
+        public string? GroupName { get; init; }
+        public string? Field { get; init; }
+        public string? Label { get; init; }
+        public string? Parameter { get; init; }
+        public string Drawing { get; init; } = string.Empty;
+        public string DrawingShown { get; init; } = string.Empty;
+        public bool DrawingHasInvisibleCharacters { get; init; }
+        public string Table { get; init; } = string.Empty;
+        public bool? DrawingValueCanBeKept { get; init; }
+        public string? Note { get; init; }
+        public bool Protected => Field != null && ProtectedConflictFields.Contains(Field);
+
+        /// <summary>"Rea Nr 12 (Group 12 Valgustus)" for messages.</summary>
+        public string RowText
+        {
+            get
+            {
+                var row = ReaNr is { } n ? $"Rea Nr {n}" : (Identity.Length > 0 ? Identity : "a row");
+                var group = string.Join(" ", new[] { GroupNr, GroupName }.Where(v => !string.IsNullOrWhiteSpace(v)));
+                return group.Length > 0 ? $"{row} (group {group})" : row;
+            }
+        }
+
+        public string FieldText => Label != null && Parameter != null ? $"{Label} / {Parameter}" : Label ?? Parameter ?? Field ?? "?";
+    }
+
+    /// <summary>
+    /// The answer's conflicts. Keys a plugin from before PanelSchematics PR #97 does not send are worked out here:
+    /// <c>field</c> from <c>parameter</c>, <c>drawingShown</c> and <c>drawingHasInvisibleCharacters</c> from <c>drawing</c>.
+    /// </summary>
+    public static List<Conflict> ReadConflicts(Answer answer)
+    {
+        var list = new List<Conflict>();
+        if (answer.Data["conflicts"] is not JArray array) return list;
+        foreach (var item in array.OfType<JObject>())
+        {
+            var drawing = Text(item["drawing"]) ?? string.Empty;
+            var parameter = Text(item["parameter"]);
+            var canKeep = item["drawingValueCanBeKept"];
+            var invisible = item["drawingHasInvisibleCharacters"];
+            list.Add(new Conflict
+            {
+                Identity = Text(item["identity"]) ?? string.Empty,
+                ReaNr = item["reaNr"]?.Type == JTokenType.Integer ? (int)item["reaNr"]! : null,
+                GroupNr = Text(item["groupNr"]),
+                GroupName = Text(item["groupName"]),
+                Field = Text(item["field"]) ?? FieldOfParameter(parameter),
+                Label = Text(item["label"]),
+                Parameter = parameter,
+                Drawing = drawing,
+                DrawingShown = Text(item["drawingShown"]) ?? CleanDrawingValue(drawing),
+                DrawingHasInvisibleCharacters = invisible?.Type == JTokenType.Boolean ? (bool)invisible : drawing.Any(IsInvisible),
+                Table = Text(item["table"]) ?? string.Empty,
+                DrawingValueCanBeKept = canKeep?.Type == JTokenType.Boolean ? (bool)canKeep : null,
+                Note = Text(item["note"])
+            });
+        }
+        return list;
+    }
+
+    private static string? Text(JToken? token) => token == null || token.Type == JTokenType.Null
+        ? null
+        : token.Type == JTokenType.String ? (string?)token : token.ToString(Formatting.None);
+
+    /// <summary>
+    /// The conflicts as the tool shows them, one line per value: what the drawing shows against what the row would write,
+    /// and whether the drawing's value could be kept instead.
+    /// </summary>
+    public static JArray ConflictTable(IEnumerable<Conflict> conflicts) => new(conflicts.Select(c => new JObject
+    {
+        ["reaNr"] = c.ReaNr,
+        ["identity"] = c.Identity,
+        ["groupNr"] = c.GroupNr,
+        ["groupName"] = c.GroupName,
+        ["field"] = c.Field,
+        ["label"] = c.Label,
+        ["parameter"] = c.Parameter,
+        ["drawingShown"] = c.DrawingShown,
+        ["table"] = c.Table,
+        ["drawingHasInvisibleCharacters"] = c.DrawingHasInvisibleCharacters,
+        ["drawingValueCanBeKept"] = c.DrawingValueCanBeKept,
+        ["protected"] = c.Protected,
+        ["note"] = c.Note
+    }));
+
+    /// <summary>Warnings for an answer with conflicts: what to show the user, hand edits with invisible characters, values that cannot be kept.</summary>
+    public static List<string> ConflictWarnings(IReadOnlyList<Conflict> conflicts)
+    {
+        var warnings = new List<string>();
+        if (conflicts.Count == 0) return warnings;
+
+        var byField = conflicts.GroupBy(c => c.FieldText).Select(g => $"{g.Key} ×{g.Count()}");
+        warnings.Add($"{conflicts.Count} value(s) on the drawing differ from the rows ({string.Join(", ", byField)}); nothing was written. " +
+                     "Show the user result.conflictTable (drawingShown = on the drawing, table = what the row would write) and ask " +
+                     "which to keep. onDrawingConflict=useTable OVERWRITES these hand edits with the rows' values; to keep the " +
+                     "drawing's values instead, change the rows first. Prefer stopping and asking.");
+
+        var hidden = conflicts.Where(c => c.DrawingHasInvisibleCharacters).ToList();
+        if (hidden.Count > 0)
+            warnings.Add($"{hidden.Count} drawing value(s) contain invisible characters (zero-width space, soft hyphen, …), a sign " +
+                         "of a deliberate hand edit: " + string.Join("; ", hidden.Take(8).Select(c => $"{c.RowText} {c.FieldText} " +
+                         $"shows '{c.DrawingShown}', the row has '{c.Table}'")) + (hidden.Count > 8 ? $"; and {hidden.Count - 8} more" : "") +
+                         ". Do not overwrite them without the user's explicit choice.");
+
+        var protectedFields = conflicts.Where(c => c.Protected).Select(c => c.Field!).Distinct().ToList();
+        if (protectedFields.Count > 0)
+            warnings.Add($"Conflicts in {string.Join(", ", protectedFields)} (breaker, kW, Lisa kW, wire type) are never overwritten " +
+                         "on the user's behalf: revit_panelschematics_draw with onDrawingConflict=useTable is refused for them unless " +
+                         "overwriteFields names each field the USER chose to overwrite. Do not pick useTable yourself.");
+
+        var cannotKeep = conflicts.Where(c => c.DrawingValueCanBeKept == false).ToList();
+        if (cannotKeep.Count > 0)
+            warnings.Add($"{cannotKeep.Count} drawing value(s) cannot be taken into the row (see note): " +
+                         string.Join("; ", cannotKeep.Take(5).Select(c => $"{c.RowText} {c.FieldText}" + (c.Note != null ? $": {c.Note}" : ""))) +
+                         ". For those the choice is overwrite the drawing or leave the row undrawn.");
+        return warnings;
+    }
+
+    /// <summary>
+    /// The protected fields among <paramref name="conflicts"/> that <paramref name="overwriteFields"/> (the fields the user
+    /// chose to overwrite) does not name: useTable must not run while this is not empty.
+    /// </summary>
+    public static List<string> UnconfirmedProtectedFields(IEnumerable<Conflict> conflicts, IEnumerable<string> overwriteFields)
+    {
+        var confirmed = new HashSet<string>(overwriteFields.Select(NormaliseConflictField).OfType<string>(), StringComparer.Ordinal);
+        return conflicts.Where(c => c.Protected && !confirmed.Contains(c.Field!)).Select(c => c.Field!).Distinct().ToList();
+    }
+
     public sealed class Answer
     {
         public bool Ok { get; init; }

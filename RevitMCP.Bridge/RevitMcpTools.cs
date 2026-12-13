@@ -7777,8 +7777,12 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
         "The rows: identities from revit_panelschematics_get_panel_table (C:… / E:…), circuit element ids or #<Rea Nr>. Omitted or \"all\" = " +
         "every row of the panel; the plugin then takes the rows its button would (draw: rows with Group Nr or Group Name, or already drawn).";
     private const string DrawConflictDescription =
-        "stop (default): when the drawing shows another Samm, Phase, Group Nr or Group Name than the row (changed by hand), write nothing and " +
-        "return the conflicts. useTable: write the rows' values over them; only after the user chose that.";
+        "stop (default): when the drawing shows another value than the row (Samm, Phase, Group Nr, Group Name, breaker, kW, Lisa kW, wire " +
+        "type, Klemmi Nr; changed by hand), write nothing and return the conflicts (result.conflictTable). useTable: overwrite them with " +
+        "the rows' values; only after the user chose that, never on your own.";
+    private const string OverwriteFieldsDescription =
+        "With onDrawingConflict=useTable: the conflict fields the USER chose to overwrite, e.g. [\"circuitBreaker\",\"wireType\"]. Conflicts " +
+        "in circuitBreaker, kW, lisaKW or wireType that it does not name refuse the call (status drawing_conflicts, nothing written).";
 
     [McpServerTool(Name = "revit_panelschematics_preview_draw", ReadOnly = true),
      Description("Previews the PanelSchematics plugin's Kirjuta + Joonista or Uuenda väärtused on a panel's rows WITHOUT changing anything. The plugin itself (it must be loaded; the document must be active) says which rows it would write and draw, and lists drawing conflicts: values changed by hand on the drawing that differ from the rows. Use it after data writes that list needsRedraw.")]
@@ -7804,12 +7808,13 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
     }
 
     [McpServerTool(Name = "revit_panelschematics_draw", Destructive = true),
-     Description("Runs the PanelSchematics plugin's Kirjuta + Joonista (operation=draw) or Uuenda väärtused (operation=updateValues) on a panel's rows. Requires approval. The plugin writes the rows' values to the circuits and places or updates the schematic's symbols, exactly as its buttons do, as one Undo step. Stops on drawing conflicts unless onDrawingConflict=useTable. Needs the plugin loaded and the document active; refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_draw first.")]
+     Description("Runs the PanelSchematics plugin's Kirjuta + Joonista (operation=draw) or Uuenda väärtused (operation=updateValues) on a panel's rows. Requires approval. The plugin writes the rows' values to the circuits and places or updates the schematic's symbols, exactly as its buttons do, as one Undo step. Stops on drawing conflicts (values edited by hand on the drawing) unless onDrawingConflict=useTable, which the user must choose; useTable over breaker, kW, Lisa kW or wire type conflicts also needs overwriteFields. Needs the plugin loaded and the document active; refused while the plugin's Kilbiskeemid window is open. Run revit_panelschematics_preview_draw first.")]
     public async Task<string> PanelSchematicsDraw(
         [Description(PanelArgDescription)] string panel,
         [Description(DrawOperationDescription)] string? operation = null,
         [Description(DrawRowsDescription)] object? rows = null,
         [Description(DrawConflictDescription)] string? onDrawingConflict = null,
+        [Description(OverwriteFieldsDescription)] object? overwriteFields = null,
         [Description(RequireDocumentDescription)] string? requireDocument = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
@@ -7820,6 +7825,7 @@ internal sealed partial class RevitMcpTools(RevitPipeClient pipeClient)
             ["operation"] = operation ?? string.Empty,
             ["rows"] = ToJToken(rows),
             ["onDrawingConflict"] = onDrawingConflict ?? string.Empty,
+            ["overwriteFields"] = ToJToken(overwriteFields),
             ["requireDocument"] = requireDocument ?? string.Empty
         };
         args["document"] = document ?? string.Empty;

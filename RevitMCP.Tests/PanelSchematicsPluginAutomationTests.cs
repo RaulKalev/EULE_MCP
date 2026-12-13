@@ -196,4 +196,91 @@ public class PanelSchematicsPluginAutomationTests
         Assert.Empty(Protocol.SelfTestWarnings(refused));
         Assert.Equal("validation_failed", Protocol.ToolStatus(refused));
     }
+    private const string WideConflicts =
+        "{\"ok\":false,\"status\":\"conflicts\",\"message\":\"m\",\"apiVersion\":2,\"conflicts\":[" +
+        "{\"identity\":\"C:1\",\"reaNr\":12,\"groupNr\":\"12\",\"groupName\":\"Valgustus\",\"field\":\"circuitBreaker\"," +
+        "\"label\":\"Kaitse lüliti\",\"parameter\":\"Circuit Breaker\",\"drawing\":\"C​​​20\",\"drawingShown\":\"C20\"," +
+        "\"drawingHasInvisibleCharacters\":true,\"table\":\"C16\",\"drawingValueCanBeKept\":true,\"note\":\"Joonise väärtuses on nähtamatuid märke.\"}," +
+        "{\"identity\":\"C:2\",\"reaNr\":13,\"groupNr\":\"13\",\"groupName\":\"Pistik\",\"field\":\"kW\",\"label\":\"kW\",\"parameter\":\"kW\"," +
+        "\"drawing\":\"2.5\",\"drawingShown\":\"2.5\",\"drawingHasInvisibleCharacters\":false,\"table\":\"1.2\",\"drawingValueCanBeKept\":false," +
+        "\"note\":\"Revit arvutab koormuse.\"}," +
+        "{\"identity\":\"C:3\",\"reaNr\":14,\"groupNr\":\"14\",\"groupName\":\"X\",\"field\":\"phase\",\"label\":\"Faas\",\"parameter\":\"Phase\"," +
+        "\"drawing\":\"2\",\"drawingShown\":\"2\",\"drawingHasInvisibleCharacters\":false,\"table\":\"1\",\"drawingValueCanBeKept\":true,\"note\":null}]}";
+
+    [Fact]
+    public void Wide_conflicts_are_read_with_every_field()
+    {
+        var conflicts = Protocol.ReadConflicts(Protocol.ParseAnswer(WideConflicts));
+        Assert.Equal(3, conflicts.Count);
+        var breaker = conflicts[0];
+        Assert.Equal("circuitBreaker", breaker.Field);
+        Assert.Equal("Kaitse lüliti", breaker.Label);
+        Assert.Equal("C20", breaker.DrawingShown);
+        Assert.Equal("C​​​20", breaker.Drawing);
+        Assert.True(breaker.DrawingHasInvisibleCharacters);
+        Assert.True(breaker.Protected);
+        Assert.Equal("12", breaker.GroupNr);
+        Assert.False(conflicts[1].DrawingValueCanBeKept);
+        Assert.False(conflicts[2].Protected);
+        Assert.Null(conflicts[2].Note);
+
+        var table = Protocol.ConflictTable(conflicts);
+        Assert.Equal("C20", (string?)table[0]["drawingShown"]);
+        Assert.Equal("C16", (string?)table[0]["table"]);
+        Assert.True((bool)table[0]["protected"]!);
+    }
+
+    [Fact]
+    public void Conflicts_from_an_older_plugin_get_field_and_shown_value()
+    {
+        var conflicts = Protocol.ReadConflicts(Protocol.ParseAnswer(
+            "{\"ok\":false,\"status\":\"conflicts\",\"message\":\"m\",\"conflicts\":[" +
+            "{\"identity\":\"C:1\",\"reaNr\":3,\"parameter\":\"Paigaldus - Samm\",\"drawing\":\" 2​ \",\"table\":\"3\"}]}"));
+        var only = Assert.Single(conflicts);
+        Assert.Equal("samm", only.Field);
+        Assert.Equal("2", only.DrawingShown);
+        Assert.True(only.DrawingHasInvisibleCharacters);
+        Assert.Null(only.DrawingValueCanBeKept);
+    }
+
+    [Fact]
+    public void Conflict_warnings_flag_invisible_characters_and_protected_fields()
+    {
+        var warnings = Protocol.ConflictWarnings(Protocol.ReadConflicts(Protocol.ParseAnswer(WideConflicts)));
+        Assert.Contains(warnings, w => w.Contains("useTable OVERWRITES"));
+        Assert.Contains(warnings, w => w.Contains("invisible characters") && w.Contains("Rea Nr 12") && w.Contains("'C20'") && w.Contains("'C16'"));
+        Assert.Contains(warnings, w => w.Contains("circuitBreaker, kW") && w.Contains("overwriteFields"));
+        Assert.Contains(warnings, w => w.Contains("cannot be taken into the row") && w.Contains("Revit arvutab"));
+        Assert.Empty(Protocol.ConflictWarnings(Array.Empty<Protocol.Conflict>()));
+    }
+
+    [Fact]
+    public void UseTable_needs_the_user_to_name_each_protected_field()
+    {
+        var conflicts = Protocol.ReadConflicts(Protocol.ParseAnswer(WideConflicts));
+        Assert.Equal(new[] { "circuitBreaker", "kW" }, Protocol.UnconfirmedProtectedFields(conflicts, Array.Empty<string>()));
+        Assert.Equal(new[] { "kW" }, Protocol.UnconfirmedProtectedFields(conflicts, new[] { "CircuitBreaker" }));
+        Assert.Empty(Protocol.UnconfirmedProtectedFields(conflicts, new[] { "circuit_breaker", "Kw" }));
+        // phase is not protected: it needs no overwriteFields
+        Assert.Empty(Protocol.UnconfirmedProtectedFields(conflicts.Where(c => c.Field == "phase"), Array.Empty<string>()));
+    }
+
+    [Theory]
+    [InlineData("wireType", "wireType")]
+    [InlineData("wire_type", "wireType")]
+    [InlineData("Wire Type", "wireType")]
+    [InlineData("Lisa kW", "lisaKW")]
+    [InlineData("lisakw", "lisaKW")]
+    [InlineData("Rea Nr", null)]
+    [InlineData("", null)]
+    public void Conflict_fields_are_normalised(string typed, string? expected)
+        => Assert.Equal(expected, Protocol.NormaliseConflictField(typed));
+
+    [Fact]
+    public void Drawing_values_are_cleaned_like_the_plugin()
+    {
+        Assert.Equal("C20", Protocol.CleanDrawingValue("C​‌‍﻿­⁠" + "20"));
+        Assert.Equal("a b", Protocol.CleanDrawingValue("  a \r\n  b "));
+        Assert.Equal(string.Empty, Protocol.CleanDrawingValue(null));
+    }
 }
