@@ -52,13 +52,10 @@ public partial class McpWindow : Window
         {
             if (e.PropertyName == nameof(McpWindowViewModel.IsDebugMode) && IsLoaded) SaveWindowState();
             else if (e.PropertyName == nameof(McpWindowViewModel.IsAgentActive)) UpdateActivityLine();
-            else if (e.PropertyName == nameof(McpWindowViewModel.PendingCount)) ClosePeekIfDecided();
         };
-        ViewModel.ApprovalArrived += OpenPeek;
+        ViewModel.PendingApprovalsRefreshed += SyncPeek;
+        IsVisibleChanged += (_, _) => SyncPeek();
         _theme.Applied += RefreshPaletteBindings;
-
-        _peekTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = PeekDuration };
-        _peekTimer.Tick += (_, _) => ClosePeek();
 
         StateChanged += (_, _) => UpdateMaximizedState();
         Closing += (_, _) => SaveWindowState();
@@ -178,9 +175,6 @@ public partial class McpWindow : Window
     // ── Compact status strip ─────────────────────────────────────────────────
     private const double CompactWidth = 280;
     private const double CompactHeight = 40;
-    private static readonly TimeSpan PeekDuration = TimeSpan.FromSeconds(6);
-
-    private readonly DispatcherTimer _peekTimer;
     private WindowPlacement? _normalBounds;
     private ResizeMode _normalResizeMode = ResizeMode.CanResize;
     private double _normalMinWidth;
@@ -211,6 +205,7 @@ public partial class McpWindow : Window
         SetBounds(WindowPlacementMath.Compact(_normalBounds, AvailableArea(), CompactWidth, CompactHeight));
         UpdateActivityLine();
         if (IsLoaded) SaveWindowState();
+        SyncPeek();   // collapsing while something waits for approval shows it at once
     }
 
     /// <summary>Back to the full window at its saved size, standing on the strip (it follows the strip if that was moved).</summary>
@@ -304,27 +299,65 @@ public partial class McpWindow : Window
         Expand();
     }
 
-    private void CompactStrip_MouseEnter(object sender, MouseEventArgs e) => _peekTimer.Stop();
-
-    private void CompactStrip_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _pressPoint = null;
-        if (_peekOpen) _peekTimer.Start();
-    }
+    private void CompactStrip_MouseLeave(object sender, MouseEventArgs e) => _pressPoint = null;
 
     /// <summary>
-    /// A new request while collapsed: grow the strip to show it with Approve/Reject. Never activates the window, so
-    /// Revit keeps the focus. A second request while open only replaces the content and restarts the timer.
+    /// Keeps the peek in step with the pending list. While the window is collapsed and anything waits for approval,
+    /// the strip grows upward to show one request with Approve/Reject and stays that way; once nothing waits it
+    /// fades and shrinks back onto the strip. A decided request is followed by the oldest one still waiting.
+    /// Never activates the window, so Revit keeps the focus.
     /// </summary>
-    private void OpenPeek(PendingApprovalItem item)
+    private void SyncPeek()
     {
-        if (!ViewModel.IsCompact || !IsVisible) return;
-        PeekPanel.DataContext = item;
-        if (!CompactStrip.IsMouseOver)
+        if (!ViewModel.IsCompact || !IsVisible)
         {
-            _peekTimer.Stop();
-            _peekTimer.Start();
+            if (!ViewModel.IsCompact) HidePeek();
+            return;
         }
+
+        var shownId = _peekOpen && _peekFade == null ? (PeekPanel.DataContext as PendingApprovalItem)?.ApprovalId : null;
+        var (id, position, count) = ApprovalPeek.Pick(ViewModel.PendingApprovals.Select(p => p.ApprovalId).ToList(), shownId);
+        if (id == null)
+        {
+            ClosePeek();
+            return;
+        }
+
+        // The next request replacing a decided one under the pointer: hold its buttons briefly, so the second press
+        // of a quick double click cannot approve a request the user has not read.
+        var swapped = shownId != null && shownId != id;
+        // The list is rebuilt on every change, so bind the current instance even when the same request stays.
+        PeekPanel.DataContext = ViewModel.PendingApprovals.First(p => p.ApprovalId == id);
+        PeekQueue.Text = ApprovalPeek.QueueText(position, count);
+        OpenPeek();
+        if (swapped)
+        {
+            Motion.Play(PeekPanel, 4);
+            HoldPeekButtons();
+        }
+    }
+
+    private static readonly TimeSpan PeekSwapHold = TimeSpan.FromMilliseconds(600);
+    private DispatcherTimer? _peekHold;
+
+    private void HoldPeekButtons()
+    {
+        PeekButtons.IsEnabled = false;
+        _peekHold?.Stop();
+        _peekHold = new DispatcherTimer { Interval = PeekSwapHold };
+        _peekHold.Tick += (_, _) => ReleasePeekButtons();
+        _peekHold.Start();
+    }
+
+    private void ReleasePeekButtons()
+    {
+        _peekHold?.Stop();
+        _peekHold = null;
+        PeekButtons.IsEnabled = true;
+    }
+
+    private void OpenPeek()
+    {
         CancelPeekFade();   // a request arriving while the last peek fades out keeps it open
         if (_peekOpen) return;
 
@@ -342,7 +375,6 @@ public partial class McpWindow : Window
 
     private void ClosePeek()
     {
-        _peekTimer.Stop();
         if (!_peekOpen || _peekFade != null) return;
         PeekPanel.BeginAnimation(OpacityProperty, new DoubleAnimation
         {
@@ -366,27 +398,18 @@ public partial class McpWindow : Window
         PeekPanel.Opacity = 1;
     }
 
-    /// <summary>Closes the peek at once, without animation (expanding, or a decision made elsewhere).</summary>
+    /// <summary>Closes the peek at once, without animation (expanding, or the end of its fade).</summary>
     private void HidePeek()
     {
-        _peekTimer.Stop();
         if (!_peekOpen) return;
         _peekOpen = false;
         CancelPeekFade();
+        ReleasePeekButtons();
         PeekPanel.Visibility = Visibility.Collapsed;
+        PeekPanel.DataContext = null;
         BeginAnimation(HeightProperty, null);
         Height = CompactHeight;
         Top = _topBeforePeek;
-    }
-
-    // Click runs before the button's command, which still gets its CommandParameter: the DataContext stays.
-    private void PeekDecision_Click(object sender, RoutedEventArgs e) => HidePeek();
-
-    private void ClosePeekIfDecided()
-    {
-        if (_peekOpen && PeekPanel.DataContext is PendingApprovalItem item &&
-            ViewModel.PendingApprovals.All(p => p.ApprovalId != item.ApprovalId))
-            ClosePeek();
     }
 
     /// <summary>
