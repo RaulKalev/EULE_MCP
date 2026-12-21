@@ -1093,7 +1093,6 @@
         AutomationProperties.Name="MCP connector status"
         Background="{DynamicResource Toolbar.Material}"
         Focusable="False"
-        MouseEnter="CompactStrip_MouseEnter"
         MouseLeave="CompactStrip_MouseLeave"
         MouseLeftButtonDown="CompactStrip_MouseLeftButtonDown"
         MouseLeftButtonUp="CompactStrip_MouseLeftButtonUp"
@@ -1162,7 +1161,10 @@
                 TextTrimming="CharacterEllipsis" />
         </DockPanel>
 
-        <!--  Peek: a new request while collapsed, above the strip; DataContext is that request (set by the window)  -->
+        <!--
+            Peek: while collapsed and a request waits for approval, above the strip; it stays until nothing waits.
+            DataContext is the request shown (set by the window); "1 of 3" when more wait behind it.
+        -->
         <StackPanel
             x:Name="PeekPanel"
             Grid.Row="0"
@@ -1175,12 +1177,16 @@
                 TextWrapping="NoWrap">
                 <Run Text="{Binding Tool, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Summary, Mode=OneWay}" />
             </TextBlock>
-            <StackPanel Orientation="Horizontal">
+            <DockPanel x:Name="PeekButtons" LastChildFill="False">
+                <TextBlock
+                    x:Name="PeekQueue"
+                    VerticalAlignment="Center"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource Type.Caption}" />
                 <Button
                     Height="{StaticResource Size.IconButton}"
                     Margin="0,0,8,0"
                     AutomationProperties.Name="Approve this request"
-                    Click="PeekDecision_Click"
                     Command="{Binding DataContext.ApproveCommand, ElementName=CompactStrip}"
                     CommandParameter="{Binding ApprovalId}"
                     Content="Approve"
@@ -1189,13 +1195,12 @@
                 <Button
                     Height="{StaticResource Size.IconButton}"
                     AutomationProperties.Name="Reject this request"
-                    Click="PeekDecision_Click"
                     Command="{Binding DataContext.RejectCommand, ElementName=CompactStrip}"
                     CommandParameter="{Binding ApprovalId}"
                     Content="Reject"
                     Focusable="False"
                     Style="{StaticResource Button.Secondary}" />
-            </StackPanel>
+            </DockPanel>
         </StackPanel>
 
         <!--

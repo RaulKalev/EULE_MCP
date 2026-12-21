@@ -136,7 +136,6 @@ public class McpWindowViewModel : BaseViewModel
     private string _headlineText = string.Empty;
     private HeadlineSeverity _headlineSeverity;
     private int _headlineCount;
-    private readonly HashSet<string> _knownApprovalIds = new(StringComparer.Ordinal);
 
     /// <summary>The window is collapsed to the status strip (set by the window, which owns the geometry).</summary>
     public bool IsCompact { get => _isCompact; set => SetProperty(ref _isCompact, value); }
@@ -153,8 +152,8 @@ public class McpWindowViewModel : BaseViewModel
     }
     public bool HasHeadlineCount => _headlineCount > 0;
 
-    /// <summary>A request that was not pending before arrived (the newest one when several did at once).</summary>
-    public event Action<PendingApprovalItem>? ApprovalArrived;
+    /// <summary>The pending list was rebuilt (a request arrived, was decided, expired or was rejected elsewhere).</summary>
+    public event Action? PendingApprovalsRefreshed;
 
     private void UpdateHeadline()
     {
@@ -326,11 +325,7 @@ public class McpWindowViewModel : BaseViewModel
             if (PendingApprovals.Count > previousCount)
                 SelectedTabIndex = 1;
 
-            // The list is rebuilt on every change, so a new request is one whose id was not pending before.
-            var arrived = PendingApprovals.LastOrDefault(p => !_knownApprovalIds.Contains(p.ApprovalId));
-            _knownApprovalIds.Clear();
-            foreach (var p in PendingApprovals) _knownApprovalIds.Add(p.ApprovalId);
-            if (arrived != null) ApprovalArrived?.Invoke(arrived);
+            PendingApprovalsRefreshed?.Invoke();
 
             RefreshRecentOutcomes();
             CommandManager.InvalidateRequerySuggested();
