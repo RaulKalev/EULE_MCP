@@ -289,6 +289,9 @@ public partial class McpWindow : Window
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _pressPoint = null;
         try { DragMove(); } catch (InvalidOperationException) { }
+        // The open peek moved with the window: the strip now stands on its bottom edge, so closing or expanding the
+        // peek returns it there instead of to where the peek opened.
+        if (_peekOpen) _topBeforePeek = Top + Height - CompactHeight;
         SaveWindowState();
     }
 
@@ -315,7 +318,8 @@ public partial class McpWindow : Window
             return;
         }
 
-        var shownId = _peekOpen && _peekFade == null ? (PeekPanel.DataContext as PendingApprovalItem)?.ApprovalId : null;
+        // Also while it fades out: a request arriving then replaces the content under the pointer just the same.
+        var shownId = _peekOpen ? (PeekPanel.DataContext as PendingApprovalItem)?.ApprovalId : null;
         var (id, position, count) = ApprovalPeek.Pick(ViewModel.PendingApprovals.Select(p => p.ApprovalId).ToList(), shownId);
         if (id == null)
         {
