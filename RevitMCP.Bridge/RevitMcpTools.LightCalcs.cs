@@ -105,9 +105,11 @@ internal sealed partial class RevitMcpTools
         [Description("With rooms: level name; default: any level.")] string? level = null,
         [Description(LightCalcsCategoryDescription)] string? category = null,
         [Description("With rooms: the new area's name. Default: the rooms' names.")] string? areaName = null,
+        [Description("Emergency only: JSON array of the escape routes and open areas to judge, as in revit_lightcalcs_set_zones. Without zones an emergency calculation has values but no verdict.")] string? zones = null,
         [Description(DocumentArgDescription)] string? document = null,
         CancellationToken cancellationToken = default)
     {
+        if (!TryParseZones(zones, out var parsedZones, out var zonesError)) return FormatBridgeError(zonesError!);
         var args = new Dictionary<string, object?>
         {
             ["rooms"] = rooms,
@@ -131,9 +133,41 @@ internal sealed partial class RevitMcpTools
             ["level"] = level,
             ["category"] = category,
             ["areaName"] = areaName,
+            ["zones"] = parsedZones,
             ["document"] = document ?? string.Empty
         };
         return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_run", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_lightcalcs_set_zones"),
+     Description("Adds, changes or removes the escape routes (evakuatsioonitee) and open areas (avatud ala, paanikavastane ala) of a LightCalcs area, which emergency lighting (evakuatsioonivalgustus, turvavalgustus) is judged on by EN 1838. With neither zones nor remove it only lists them, with the rooms' outlines in metres to plan a route from. NEVER decide yourself where a route runs, how wide it is or which room is an open area: that comes from the user; a missing width comes back in missing. Afterwards calculate the area with revit_lightcalcs_run area=... mode=Emergency; for new rooms give zones to revit_lightcalcs_run directly. Tell the user judgedWidthM, outsideTheRooms above 0 and notes. Refused while the plugin's window is open. The Revit model does not change.")]
+    public async Task<string> LightCalcsSetZones(
+        [Description("Id or name of the area from revit_lightcalcs_status.")] string area,
+        [Description("JSON array of zones. Escape route: {\"kind\":\"EscapeRoute\",\"points\":[{\"x\":1.5,\"y\":2},{\"x\":9,\"y\":2}],\"widthM\":2} with points along its middle, in metres, model internal coordinates. Open area: {\"kind\":\"OpenArea\",\"room\":\"204\"} (the whole room) or points around it. Instead of points: \"lineIds\":[ids of detail or model lines the user drew]. Optional name; a zone with an existing name is changed and keeps what is not given.")] string? zones = null,
+        [Description("Names of zones to remove.")] string[]? remove = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryParseZones(zones, out var parsedZones, out var zonesError)) return FormatBridgeError(zonesError!);
+        var args = new Dictionary<string, object?>
+        {
+            ["area"] = area,
+            ["zones"] = parsedZones,
+            ["remove"] = remove,
+            ["document"] = document ?? string.Empty
+        };
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_set_zones", args, cancellationToken));
+    }
+
+    /// <summary>Zones are optional: none given is not an empty list, which the plugin would refuse or read as a change.</summary>
+    private static bool TryParseZones(string? zones, out object? parsed, out string? error)
+    {
+        parsed = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(zones)) return true;
+        if (!TryParseJsonArray(zones, "zones", out var array, out error)) return false;
+        parsed = array;
+        return true;
     }
 
     [McpServerTool(Name = "revit_lightcalcs_try_layout", ReadOnly = true),

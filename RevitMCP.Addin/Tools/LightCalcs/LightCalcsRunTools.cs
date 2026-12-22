@@ -17,7 +17,21 @@ public sealed class LightCalcsRunTool : IRevitMcpTool
     public ToolCategory Category => ToolCategory.Electrical;
 
     public Task<McpToolResult> ExecuteAsync(UIApplication uiapp, McpToolRequest request, CancellationToken cancellationToken)
-        => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.RunRequest(request.Arguments), LightCalcsProtocol.RunApiVersion));
+        => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.RunRequest(request.Arguments), LightCalcsProtocol.RunVersionFor(request.Arguments)));
+}
+
+/// <summary>revit_lightcalcs_set_zones: the escape routes and open areas that emergency lighting is judged on.</summary>
+public sealed class LightCalcsSetZonesTool : IRevitMcpTool
+{
+    public string Name => "revit_lightcalcs_set_zones";
+    public string Description =>
+        "Adds, changes, removes or lists the escape routes and open areas (EN 1838) of a LightCalcs area. Saved in the plugin; the model does not change.";
+    // The zones are in the plugin's own area file, not in the model
+    public ToolPermission Permission => ToolPermission.DirectEdit;
+    public ToolCategory Category => ToolCategory.Electrical;
+
+    public Task<McpToolResult> ExecuteAsync(UIApplication uiapp, McpToolRequest request, CancellationToken cancellationToken)
+        => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.SetZonesRequest(request.Arguments), LightCalcsProtocol.ZonesApiVersion));
 }
 
 /// <summary>revit_lightcalcs_try_layout: calculates ways to place a luminaire type in a room without placing anything.</summary>

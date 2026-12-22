@@ -30,6 +30,9 @@ public static class LightCalcsProtocol
     /// <summary>The plugin API version that writes the PDF report and draws results in a view.</summary>
     public const int OutputApiVersion = 5;
 
+    /// <summary>The plugin API version that sets an area's escape routes and open areas.</summary>
+    public const int ZonesApiVersion = 6;
+
     public const string OpStatus = "status";
     public const string OpListRooms = "listRooms";
     public const string OpListLuminaires = "listLuminaires";
@@ -40,21 +43,23 @@ public static class LightCalcsProtocol
     public const string OpTryLayout = "tryLayout";
     public const string OpReport = "report";
     public const string OpDraw = "draw";
+    public const string OpSetZones = "setZones";
 
     public static readonly string[] ReportFields = { "areas", "mode", "path", "language", "csv", "overwrite" };
     public static readonly string[] DrawFields = { "area", "mode", "view", "quantity", "zonesOnly", "remove" };
+    public static readonly string[] SetZonesFields = { "area", "zones", "remove" };
 
     /// <summary>The fields of a run request. The plugin checks them, so a wrong one is refused in one place.</summary>
     public static readonly string[] RunFields =
     {
         "rooms", "level", "category", "areaName", "area", "mode", "gridSpacingM", "heightM", "borderM", "maintenanceFactor",
         "ceilingReflectance", "wallReflectance", "floorReflectance", "ceilingHeightM", "eyeHeightM",
-        "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile", "leaveOutTypes", "withoutVerdict"
+        "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile", "leaveOutTypes", "withoutVerdict", "zones"
     };
 
     /// <summary>The fields of a trial of layouts: its own, and a run's settings for normal lighting.</summary>
     public static readonly string[] TrialFields = new[] { "room", "type", "mountingHeightM", "rotationDeg", "keepTypes", "layouts" }
-        .Concat(RunFields.Except(new[] { "rooms", "area", "areaName", "leaveOutTypes" })).ToArray();
+        .Concat(RunFields.Except(new[] { "rooms", "area", "areaName", "leaveOutTypes", "zones" })).ToArray();
 
     public static string StatusRequest() => new JObject { ["operation"] = OpStatus }.ToString(Formatting.None);
 
@@ -83,6 +88,13 @@ public static class LightCalcsProtocol
     /// decide comes back as missing. An empty leaveOutTypes is given (no type is left out); an empty text is not.
     /// </summary>
     public static string RunRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpRun, RunFields, arguments);
+
+    /// <summary>The plugin version a run needs: zones came later than the run itself, and an older plugin must not leave them out silently.</summary>
+    public static int RunVersionFor(IReadOnlyDictionary<string, object?> arguments) =>
+        JObject.Parse(RunRequest(arguments))["zones"] != null ? ZonesApiVersion : RunApiVersion;
+
+    /// <summary>Zones to add, change or remove in an area; with neither, the plugin only lists them.</summary>
+    public static string SetZonesRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpSetZones, SetZonesFields, arguments);
 
     /// <summary>A trial of layouts, with only what was given, as for a run. An empty keepTypes is given (no luminaire stays).</summary>
     public static string TryLayoutRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpTryLayout, TrialFields, arguments);
