@@ -42,7 +42,7 @@ internal sealed partial class RevitMcpTools
     [McpServerTool(Name = "revit_lightcalcs_list_luminaires", ReadOnly = true),
      Description("Lists the luminaire types in rooms for a lighting calculation, as LightCalcs has them: count, mounting, and the light file (IES or LDT: path, usable, format, fluxLm), plus the luminaires per room and typesWithoutUsableLightFile. Types without a usable file cannot be calculated: ask the user for the file, never assume one. Changes nothing.")]
     public async Task<string> LightCalcsListLuminaires(
-        [Description("Rooms by key, number or \"number name\" from revit_lightcalcs_list_rooms. Default: every room of the level.")] string[]? rooms = null,
+        [Description("Rooms by key, number, \"number name\" or name from revit_lightcalcs_list_rooms. Default: every room of the level.")] string[]? rooms = null,
         [Description("Level name; * = every level. Default: with rooms, any level; without, the active floor plan's.")] string? level = null,
         [Description(LightCalcsCategoryDescription)] string? category = null,
         [Description("Add the luminaires' element ids to each type. Default false.")] bool includeElementIds = false,
@@ -63,7 +63,7 @@ internal sealed partial class RevitMcpTools
     [McpServerTool(Name = "revit_lightcalcs_run"),
      Description("Starts a lighting calculation (valgusarvutus) in the LightCalcs plugin and answers at once with a jobId; follow it with revit_lightcalcs_job, then revit_lightcalcs_get_results. Give rooms (makes a new LightCalcs area, which the plugin's window then shows) or area (calculates an existing one again from the model as it is now, keeping what you do not give). NEVER choose mode, spacing, height, maintenance factor, required values or light files yourself: pass only what the user said. Without them nothing is calculated and the answer lists all of them in missing and typesWithoutUsableLightFile: ask the user once for everything. Show the user settings.notGiven (values taken from the area or the plugin's starting values) and notes. Refused while the plugin's window is open. The Revit model does not change.")]
     public async Task<string> LightCalcsRun(
-        [Description("Rooms by key, number or \"number name\" from revit_lightcalcs_list_rooms: one new area is made of them. Rooms on different floors need separate areas.")] string[]? rooms = null,
+        [Description("Rooms by key, number, \"number name\" or name from revit_lightcalcs_list_rooms: one new area is made of them. Rooms on different floors need separate areas.")] string[]? rooms = null,
         [Description("Instead of rooms: id or name of an existing area from revit_lightcalcs_status.")] string? area = null,
         [Description("Emergency (EN 1838, direct light only) or Normal (EN 12464-1, with reflections and UGR). Required with rooms and for an area with both.")] string? mode = null,
         [Description("Distance between calculation points, m (0.1-10).")] double? gridSpacingM = null,
