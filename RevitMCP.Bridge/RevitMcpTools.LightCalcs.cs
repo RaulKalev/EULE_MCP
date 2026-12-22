@@ -145,7 +145,7 @@ internal sealed partial class RevitMcpTools
         [Description("Height of the luminaires' insertion points above the floor, m, from the user or the model's ceiling.")] double? mountingHeightM = null,
         [Description("Turn of the luminaires in plan, degrees counter-clockwise from the way the family is drawn. Default 0.")] double? rotationDeg = null,
         [Description("Luminaire types already in the room that stay and light it together with the new ones; [] = none. From the user when the room has luminaires.")] string[]? keepTypes = null,
-        [Description("Normal: trial layouts are for normal lighting (EN 12464-1) only.")] string? mode = null,
+        [Description("Normal, the default: trial layouts are for normal lighting (EN 12464-1) only.")] string? mode = null,
         [Description("Distance between calculation points, m (0.1-10).")] double? gridSpacingM = null,
         [Description("Height of the calculation points above the floor, m (0-10).")] double? heightM = null,
         [Description("Strip along the walls without points, m (0-10).")] double? borderM = null,

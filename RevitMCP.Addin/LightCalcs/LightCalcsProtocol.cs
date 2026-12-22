@@ -163,7 +163,7 @@ public static class LightCalcsProtocol
             warnings.Add("The results of these areas are now outdated: " + string.Join("; ", outdated.Select(a => a.ToString())) + ". Tell the user; calculate them again only if asked.");
         if (data["results"]?.Type == JTokenType.String && (string?)data["results"] == "Outdated")
             warnings.Add("These results are outdated: the area changed or was calculated again after them. Do not present them as current.");
-        if (data["trial"]?.Type == JTokenType.Boolean && (bool)data["trial"]! && data["layouts"] is JArray)
+        if (data["trial"]?.Type == JTokenType.Boolean && (bool)data["trial"]! && data["layouts"] is JArray { Count: > 0 })
             warnings.Add("These layouts are calculated, not placed: nothing is in the model. Show the user the ones that pass and let them choose before placing one.");
         if (data["unloadedLinks"]?.Type == JTokenType.Integer && (int)data["unloadedLinks"]! > 0)
             warnings.Add($"{data["unloadedLinks"]} link(s) are not loaded, so their rooms are missing.");

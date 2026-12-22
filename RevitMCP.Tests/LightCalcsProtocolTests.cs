@@ -63,8 +63,8 @@ public class LightCalcsProtocolTests
         Assert.Equal("{\"operation\":\"tryLayout\",\"room\":\"204\",\"keepTypes\":[],\"layouts\":[{\"columns\":3,\"rows\":2}],\"requiredAverageLx\":500.0}",
             Protocol.TryLayoutRequest(args));
         Assert.Contains("needs 4", Protocol.CheckApiVersion(3, Protocol.TrialApiVersion));
-        Assert.Contains("not placed", Assert.Single(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"layouts\":[]}"))));
-        Assert.Empty(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"state\":\"running\"}")));
+        Assert.Contains("not placed", Assert.Single(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"layouts\":[{}]}"))));
+        Assert.Empty(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"state\":\"canceled\",\"layouts\":[]}")));
     }
 
     [Theory]

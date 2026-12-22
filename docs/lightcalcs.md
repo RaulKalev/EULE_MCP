@@ -51,7 +51,8 @@ placed in the model to be calculated: the plugin calculates them from their poin
    limits it and what could change: the luminaire, its height, the requirement. Never change what the user said to reach a pass.
 5. Show the user the passing layouts (count, steps, lx, uniformity, UGR) and let them choose. Luminaires that must go are deleted only when
    the user says so.
-6. Place the chosen layout once, from its `place`, with the preview first; the user approves it in Revit:
+6. Place the chosen layout once, from its `place`, with the preview first when the tool has one. The user approves it in Revit; in
+   Direct Edit mode Revit does not ask, so get the user's yes to this layout in the conversation first:
    - `on: level`: `revit_place_family_instances` with `typeId`, `levelName` and `placements` (`z` is the height above that level).
    - `on: ceilingFace`: `revit_preview_place_on_face`, then `revit_place_on_face`, with `typeId`, `mountOn=ceiling`, `maxDistanceMm` and
      `placements`. `NoFace` means that the ceiling is not at the mounting height: ask, do not raise the distance.
