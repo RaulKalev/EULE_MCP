@@ -153,9 +153,11 @@ project, always with `requireDocument`. The storage formats live in
 ## LightCalcs plugin (lighting calculations)
 
 The `lightcalcs` group (`revit_lightcalcs_*`, see [`docs/lightcalcs.md`](docs/lightcalcs.md)) reads rooms, luminaire types and
-light files through the LightCalcs plugin, which must be loaded; the document must be active. Start with
-`revit_lightcalcs_status`. Never assume a light file, a maintenance factor or a required value, and never estimate
-illuminance yourself: ask the user for what the plugin reports missing.
+light files, runs calculations and reads their results through the LightCalcs plugin, which must be loaded; the document
+must be active. Start with `revit_lightcalcs_status`. Never assume a light file, a maintenance factor or a required value,
+and never estimate illuminance or judge it yourself: `revit_lightcalcs_run` lists what is missing, ask the user for all of
+it at once. Then `revit_lightcalcs_job waitSeconds=25` and `revit_lightcalcs_get_results`. The user must close the plugin's
+window before a run.
 
 ## Annotation lines and checks
 

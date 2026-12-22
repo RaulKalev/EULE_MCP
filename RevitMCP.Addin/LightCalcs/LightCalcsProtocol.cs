@@ -15,12 +15,26 @@ public static class LightCalcsProtocol
     public const string RunMethod = "Run";
     public const string ApiVersionField = "ApiVersion";
 
-    /// <summary>The plugin API version these tools need. A newer plugin keeps these requests working.</summary>
+    /// <summary>The plugin API version the reading tools need. A newer plugin keeps these requests working.</summary>
     public const int RequiredApiVersion = 1;
+
+    /// <summary>The plugin API version that calculates and gives results.</summary>
+    public const int RunApiVersion = 2;
 
     public const string OpStatus = "status";
     public const string OpListRooms = "listRooms";
     public const string OpListLuminaires = "listLuminaires";
+    public const string OpRun = "run";
+    public const string OpJob = "job";
+    public const string OpGetResults = "getResults";
+
+    /// <summary>The fields of a run request. The plugin checks them, so a wrong one is refused in one place.</summary>
+    public static readonly string[] RunFields =
+    {
+        "rooms", "level", "category", "areaName", "area", "mode", "gridSpacingM", "heightM", "borderM", "maintenanceFactor",
+        "ceilingReflectance", "wallReflectance", "floorReflectance", "ceilingHeightM", "eyeHeightM",
+        "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile", "leaveOutTypes", "withoutVerdict"
+    };
 
     public static string StatusRequest() => new JObject { ["operation"] = OpStatus }.ToString(Formatting.None);
 
@@ -44,6 +58,40 @@ public static class LightCalcsProtocol
         return request.ToString(Formatting.None);
     }
 
+    /// <summary>
+    /// A run request with only the settings that were given: the plugin tells the others apart, and what the user has to
+    /// decide comes back as missing. An empty leaveOutTypes is given (no type is left out); an empty text is not.
+    /// </summary>
+    public static string RunRequest(IReadOnlyDictionary<string, object?> arguments)
+    {
+        var request = new JObject { ["operation"] = OpRun };
+        foreach (var name in RunFields)
+        {
+            if (!arguments.TryGetValue(name, out var value) || value == null) continue;
+            var token = value as JToken ?? JToken.FromObject(value);
+            if (token.Type == JTokenType.Null || token.Type == JTokenType.String && string.IsNullOrWhiteSpace((string?)token)) continue;
+            request[name] = token;
+        }
+        return request.ToString(Formatting.None);
+    }
+
+    public static string JobRequest(string? jobId, bool cancel)
+    {
+        var request = new JObject { ["operation"] = OpJob };
+        Add(request, "jobId", jobId);
+        if (cancel) request["cancel"] = true;
+        return request.ToString(Formatting.None);
+    }
+
+    public static string GetResultsRequest(string? jobId, string? area, string? mode)
+    {
+        var request = new JObject { ["operation"] = OpGetResults };
+        Add(request, "jobId", jobId);
+        Add(request, "area", area);
+        Add(request, "mode", mode);
+        return request.ToString(Formatting.None);
+    }
+
     private static void Add(JObject request, string name, string? value)
     {
         var text = (value ?? string.Empty).Trim();
@@ -56,9 +104,9 @@ public static class LightCalcsProtocol
         : "The LightCalcs plugin is not loaded in this Revit session. Ask the user to load it.";
 
     /// <summary>Why the plugin's version cannot take the request, or null when it can.</summary>
-    public static string? CheckApiVersion(int pluginVersion) => pluginVersion >= RequiredApiVersion
+    public static string? CheckApiVersion(int pluginVersion, int required = RequiredApiVersion) => pluginVersion >= required
         ? null
-        : $"The LightCalcs plugin's automation API is version {pluginVersion}; the connector needs {RequiredApiVersion}. Ask the user to load a newer build.";
+        : $"The LightCalcs plugin's automation API is version {pluginVersion}; this tool needs {required}. Ask the user to load a newer build.";
 
     /// <summary>Reads the plugin's answer. <c>toolStatus</c> is null on success; an answer that is not a JSON object is a failure.</summary>
     public static (JObject Data, string Message, string? ToolStatus) ParseAnswer(string? json)
@@ -81,6 +129,10 @@ public static class LightCalcsProtocol
         if (data["typesWithoutUsableLightFile"] is JArray { Count: > 0 } missing)
             warnings.Add($"{missing.Count} luminaire type(s) have no usable light file (IES or LDT) and cannot be calculated: " +
                          string.Join("; ", missing.Select(t => t.ToString())) + ". Ask the user for the file; never assume one.");
+        if (data["missing"] is JArray { Count: > 0 })
+            warnings.Add("Ask the user for everything in 'missing' at once; never choose the values yourself.");
+        if (data["results"]?.Type == JTokenType.String && (string?)data["results"] == "Outdated")
+            warnings.Add("These results are outdated: the area changed or was calculated again after them. Do not present them as current.");
         if (data["unloadedLinks"]?.Type == JTokenType.Integer && (int)data["unloadedLinks"]! > 0)
             warnings.Add($"{data["unloadedLinks"]} link(s) are not loaded, so their rooms are missing.");
         if (data["notEnclosed"]?.Type == JTokenType.Integer && (int)data["notEnclosed"]! > 0)

@@ -39,6 +39,8 @@ public class ReadOnlyFlagTests
         "revit_select_clash_elements", "revit_plan_show_changes", "revit_focus_clash", "revit_select_instance",
         // Link operations (#163): cancel writes a marker file, reconcile settles a record, link creates the operation.
         "revit_request_link_cancel", "revit_reconcile_link_operation", "revit_link_models",
+        // LightCalcs: run saves an area in the plugin, job can cancel it.
+        "revit_lightcalcs_run", "revit_lightcalcs_job",
         // Config reads never create a file; the writers do.
         "config_write", "config_update", "config_set_project_config"
     };

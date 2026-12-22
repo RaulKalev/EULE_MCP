@@ -63,17 +63,17 @@ public sealed class LightCalcsListLuminairesTool : IRevitMcpTool
 internal static class LightCalcsExecutor
 {
     /// <summary>Sends one request to the newest loaded LightCalcs build. It works on the active document, so another one is refused.</summary>
-    public static McpToolResult Run(UIApplication uiapp, McpToolRequest request, string requestJson)
+    public static McpToolResult Run(UIApplication uiapp, McpToolRequest request, string requestJson, int apiVersion = Protocol.RequiredApiVersion)
     {
         var sw = Stopwatch.StartNew();
         var target = ToolDocument.Resolve(uiapp, request, out var failure);
         if (target == null) return failure!;
-        if (!target.IsActive) return ToolDocument.ActiveRequired(request, "Reading through the LightCalcs plugin", target.Document.Title);
+        if (!target.IsActive) return ToolDocument.ActiveRequired(request, "Working through the LightCalcs plugin", target.Document.Title);
 
         var candidates = LoadedPluginScan.Find(Protocol.AssemblyName, Protocol.TypeName, Protocol.RunMethod, Protocol.ApiVersionField,
             out var runs, out var pluginLoaded);
         var build = PluginCandidates.Choose(candidates, out var chosenBy);
-        var problem = build == null ? Protocol.Unavailable(pluginLoaded) : Protocol.CheckApiVersion(build.ApiVersion);
+        var problem = build == null ? Protocol.Unavailable(pluginLoaded) : Protocol.CheckApiVersion(build.ApiVersion, apiVersion);
         if (build == null || problem != null)
             return new McpToolResult { RequestId = request.RequestId, Success = false, Status = "plugin_unavailable", Message = problem! };
 
