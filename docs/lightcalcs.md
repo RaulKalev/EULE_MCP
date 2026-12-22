@@ -40,6 +40,9 @@ does not offer new tools. The add-in started last registers for this Revit, so r
 open the published connector's window meanwhile (it can register itself again); `revit_get_connection_status` names the
 add-in and bridge that answered.
 
+If the bridge answers that the pinned Revit instance is not reachable, the shared default still names a Revit window that
+was closed. `revit_list_instances` shows the running one; pin it with `revit_select_instance`.
+
 1. Load LightCalcs and this connector, open a model with rooms and lighting fixtures, activate a floor plan.
 2. `revit_lightcalcs_status`: `plugin.location` is the build under test, `windowOpen` is false.
 3. `revit_lightcalcs_list_rooms`: the same rooms and areas as *Read rooms* on the plugin's Model page.
