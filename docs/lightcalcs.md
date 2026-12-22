@@ -13,6 +13,7 @@ Only `draw` changes the model: a layout found with them is placed with the conne
 | `revit_lightcalcs_list_luminaires` | Read-only | The luminaire types in rooms with their light files, and the types without a usable one. |
 | `revit_lightcalcs_set_light_file` | Direct (the plugin's settings) | Gives a luminaire type the IES or LDT file the user named, in every area of the project. |
 | `revit_lightcalcs_run` | Direct (the plugin's areas) | Starts the calculation of rooms (a new area) or of an existing area with the settings given. |
+| `revit_lightcalcs_set_zones` | Direct (the plugin's areas) | Adds, changes, removes or lists an area's escape routes and open areas for emergency lighting. |
 | `revit_lightcalcs_try_layout` | Read-only | Calculates up to 12 layouts of a luminaire type in one room without placing anything. |
 | `revit_lightcalcs_job` | Direct (the plugin's areas) | A calculation's state or a trial's layouts, waiting for its end (`waitSeconds` up to 25), or `cancel`. |
 | `revit_lightcalcs_get_results` | Read-only | Lux, uniformity, UGR, zones and the plugin's verdicts, by `jobId` or `area`. |
@@ -21,7 +22,7 @@ Only `draw` changes the model: a layout found with them is placed with the conne
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
 `--tool-groups lightcalcs`. `run`, `job` and `get_results` need automation API 2 in the plugin, `set_light_file` 3, `try_layout` 4, `report` and
-`draw` 5. Except for `draw` they ask
+`draw` 5, `set_zones` and `zones` in `run` 6. Except for `draw` they ask
 for no approval in Revit, because the areas and light files are the plugin's own data beside the model.
 
 ## Calculating
@@ -37,6 +38,21 @@ for no approval in Revit, because the areas and light files are the plugin's own
 4. `revit_lightcalcs_get_results`: report values and verdicts as they are. `Outdated` results are not judged.
 
 Repeat with `area` after a change in the model or to try another setting; with `rooms` every run adds an area.
+
+## Emergency lighting
+
+Emergency lighting is judged on zones (EN 1838), by the plugin's own code: without them the values have no verdict.
+
+1. Ask the user, with the rest that is missing: where the escape routes run, how wide they are, and which rooms are open areas. Never decide
+   these yourself. The user can also draw the middle of a route as detail lines; pass their ids as `lineIds`.
+2. New rooms: `revit_lightcalcs_run` with `mode=Emergency` and `zones`. An existing area: `revit_lightcalcs_set_zones`, then
+   `revit_lightcalcs_run area=<name> mode=Emergency`. An open area of a whole room is `{"kind":"OpenArea","room":"204"}`; a route has `points` along its
+   middle and `widthM`. `revit_lightcalcs_set_zones` with only `area` gives the rooms' outlines and the zones there are.
+3. Tell the user `judgedWidthM` (the part of the width that is judged), `outsideTheRooms` above 0 and `notes`.
+4. `revit_lightcalcs_get_results`: the zones with their checks and verdicts, as they are.
+
+Points are in metres in the model's internal coordinates; the connector's other tools give millimetres. A zone with an existing name is
+changed and keeps what is not given. High-risk places and safety equipment are marked in the plugin's window; they can be listed and removed here.
 
 ## Finding a layout
 
@@ -136,3 +152,5 @@ was closed. `revit_list_instances` shows the running one; pin it with `revit_sel
     with only that area ticked.
 11. `revit_lightcalcs_preview_draw` and `revit_lightcalcs_draw` for the area in a floor plan: the same picture as the window's *Draw in Revit view*. With
     `remove=true` the view is as before, and a repeat is refused because nothing is drawn there.
+12. `revit_lightcalcs_run` with `mode=Emergency` and `zones` (an open area of the room and a route with its width): the same values and verdicts as an
+    area with the same zones made on the plugin's Zones page. A route without `widthM` is refused with `missing`.

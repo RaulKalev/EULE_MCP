@@ -41,7 +41,7 @@ public class ReadOnlyFlagTests
         "revit_request_link_cancel", "revit_reconcile_link_operation", "revit_link_models",
         // LightCalcs: run saves an area in the plugin, job can cancel it, set_light_file saves the choice in the plugin,
         // report can replace a file.
-        "revit_lightcalcs_run", "revit_lightcalcs_job", "revit_lightcalcs_set_light_file", "revit_lightcalcs_report",
+        "revit_lightcalcs_run", "revit_lightcalcs_job", "revit_lightcalcs_set_light_file", "revit_lightcalcs_set_zones", "revit_lightcalcs_report",
         // Config reads never create a file; the writers do.
         "config_write", "config_update", "config_set_project_config"
     };

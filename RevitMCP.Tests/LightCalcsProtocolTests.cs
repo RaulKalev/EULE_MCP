@@ -68,6 +68,20 @@ public class LightCalcsProtocolTests
     }
 
     [Fact]
+    public void Zones_CarryOnlyWhatWasGiven_AndNeedTheNewerPlugin()
+    {
+        var zones = JArray.Parse("[{\"kind\":\"EscapeRoute\",\"points\":[{\"x\":1,\"y\":2},{\"x\":3,\"y\":2}],\"widthM\":2}]");
+        var args = new Dictionary<string, object?> { ["area"] = "T4", ["zones"] = zones, ["remove"] = null, ["document"] = "" };
+        Assert.Equal("{\"operation\":\"setZones\",\"area\":\"T4\",\"zones\":" + zones.ToString(Newtonsoft.Json.Formatting.None) + "}", Protocol.SetZonesRequest(args));
+        Assert.Equal("{\"operation\":\"setZones\",\"area\":\"T4\"}", Protocol.SetZonesRequest(new Dictionary<string, object?> { ["area"] = "T4" }));
+        Assert.Contains("needs 6", Protocol.CheckApiVersion(5, Protocol.ZonesApiVersion));
+        // An older plugin would refuse zones it does not know; a run without them still works there
+        Assert.Equal(Protocol.ZonesApiVersion, Protocol.RunVersionFor(args));
+        Assert.Equal(Protocol.RunApiVersion, Protocol.RunVersionFor(new Dictionary<string, object?> { ["area"] = "T4", ["zones"] = null }));
+        Assert.DoesNotContain("zones", Protocol.TrialFields);
+    }
+
+    [Fact]
     public void ReportAndDrawing_CarryOnlyWhatWasGiven_AndWarnOfOutdatedResults()
     {
         var args = new Dictionary<string, object?> { ["areas"] = new[] { "T1" }, ["mode"] = null, ["path"] = "", ["csv"] = false, ["document"] = "Test" };
