@@ -20,11 +20,25 @@ public sealed class LightCalcsRunTool : IRevitMcpTool
         => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.RunRequest(request.Arguments), LightCalcsProtocol.RunApiVersion));
 }
 
+/// <summary>revit_lightcalcs_try_layout: calculates ways to place a luminaire type in a room without placing anything.</summary>
+public sealed class LightCalcsTryLayoutTool : IRevitMcpTool
+{
+    public string Name => "revit_lightcalcs_try_layout";
+    public string Description =>
+        "Calculates up to 12 layouts of a luminaire type in one room without placing anything, in the LightCalcs plugin. Saves nothing: no area, " +
+        "no element. Refuses and lists what only the user can decide.";
+    public ToolPermission Permission => ToolPermission.ReadOnly;
+    public ToolCategory Category => ToolCategory.Electrical;
+
+    public Task<McpToolResult> ExecuteAsync(UIApplication uiapp, McpToolRequest request, CancellationToken cancellationToken)
+        => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.TryLayoutRequest(request.Arguments), LightCalcsProtocol.TrialApiVersion));
+}
+
 /// <summary>revit_lightcalcs_job: the state of a started calculation, or its cancellation.</summary>
 public sealed class LightCalcsJobTool : IRevitMcpTool
 {
     public string Name => "revit_lightcalcs_job";
-    public string Description => "The state of a LightCalcs calculation started with revit_lightcalcs_run, or its cancellation. The model does not change.";
+    public string Description => "The state of a LightCalcs calculation started with revit_lightcalcs_run or revit_lightcalcs_try_layout, or its cancellation. The model does not change.";
     public ToolPermission Permission => ToolPermission.DirectEdit;
     public ToolCategory Category => ToolCategory.Electrical;
 

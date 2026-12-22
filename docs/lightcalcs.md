@@ -4,7 +4,7 @@ The `lightcalcs` tool group runs lighting calculations in the LightCalcs plugin
 ([RaulKalev/Revit.LightCalcs](https://github.com/RaulKalev/Revit.LightCalcs)): it reads rooms, luminaires and their light
 files, gives a type its light file, starts a calculation and reads its results. The tools call the plugin's own automation API in the same Revit
 session, so an agent gets the same rooms, luminaires and values as the plugin's window. They never open the window and
-never change the model.
+never change the model: a layout found with them is placed with the connector's placing tools.
 
 | Tool | Access | Purpose |
 |---|---|---|
@@ -13,11 +13,12 @@ never change the model.
 | `revit_lightcalcs_list_luminaires` | Read-only | The luminaire types in rooms with their light files, and the types without a usable one. |
 | `revit_lightcalcs_set_light_file` | Direct (the plugin's settings) | Gives a luminaire type the IES or LDT file the user named, in every area of the project. |
 | `revit_lightcalcs_run` | Direct (the plugin's areas) | Starts the calculation of rooms (a new area) or of an existing area with the settings given. |
-| `revit_lightcalcs_job` | Direct (the plugin's areas) | The calculation's state, waiting for its end (`waitSeconds` up to 25), or `cancel`. |
+| `revit_lightcalcs_try_layout` | Read-only | Calculates up to 12 layouts of a luminaire type in one room without placing anything. |
+| `revit_lightcalcs_job` | Direct (the plugin's areas) | A calculation's state or a trial's layouts, waiting for its end (`waitSeconds` up to 25), or `cancel`. |
 | `revit_lightcalcs_get_results` | Read-only | Lux, uniformity, UGR, zones and the plugin's verdicts, by `jobId` or `area`. |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
-`--tool-groups lightcalcs`. `run`, `job` and `get_results` need automation API 2 in the plugin, `set_light_file` 3. They ask
+`--tool-groups lightcalcs`. `run`, `job` and `get_results` need automation API 2 in the plugin, `set_light_file` 3, `try_layout` 4. They ask
 for no approval in Revit, because the areas and light files are the plugin's own data beside the model.
 
 ## Calculating
@@ -33,6 +34,35 @@ for no approval in Revit, because the areas and light files are the plugin's own
 4. `revit_lightcalcs_get_results`: report values and verdicts as they are. `Outdated` results are not judged.
 
 Repeat with `area` after a change in the model or to try another setting; with `rooms` every run adds an area.
+
+## Finding a layout
+
+For a request like "find a layout for class 204 that gives 500 lx" (normal lighting, one room at a time). Trial luminaires are never
+placed in the model to be calculated: the plugin calculates them from their points, so there is nothing to clean up.
+
+1. `revit_lightcalcs_try_layout` with the room, 3 to 5 `layouts` and what the user said. What is missing comes back as in a run; ask once
+   for all of it: luminaire type and its light file, mounting height, spacing and height of the points, maintenance factor, required
+   values, and `keepTypes` when the room already has luminaires (which ones stay).
+2. `revit_lightcalcs_job waitSeconds=25` until `completed`. Each layout has its values, `verdict` and `checks`.
+3. Vary only the layout, from what the checks say: too few lux needs more luminaires, a low uniformity more even steps
+   (`columnStepM` near `rowStepM`), a high UGR usually another luminaire. Look for the fewest luminaires that pass, with one
+   layout below that fails.
+4. **Stop** when that is found, or when 4 calls gave no pass, or when more luminaires no longer help (UGR). Then tell the user which check
+   limits it and what could change: the luminaire, its height, the requirement. Never change what the user said to reach a pass.
+5. Show the user the passing layouts (count, steps, lx, uniformity, UGR) and let them choose. Luminaires that must go are deleted only when
+   the user says so.
+6. Place the chosen layout once, from its `place`, with the preview first when the tool has one. The user approves it in Revit; in
+   Direct Edit mode Revit does not ask, so get the user's yes to this layout in the conversation first:
+   - `on: level`: `revit_place_family_instances` with `typeId`, `levelName` and `placements` (`z` is the height above that level).
+   - `on: ceilingFace`: `revit_preview_place_on_face`, then `revit_place_on_face`, with `typeId`, `mountOn=ceiling`, `maxDistanceMm` and
+     `placements`. `NoFace` means that the ceiling is not at the mounting height: ask, do not raise the distance.
+   - `on: other`: the family needs a host element (`placementType` says which kind); ask the user how it is placed.
+7. `revit_lightcalcs_run` on the room with the same settings, with `leaveOutTypes` for luminaires that did not count in the trial. Its result is
+   the one to report. It must match the trial's within rounding; if it does not, compare the placed heights, turn and count, and say so.
+8. If the user wants another layout afterwards, delete the elements placed in step 6 (their ids are in the answer) with the user's approval
+   before placing the next, so that only one layout is in the model.
+
+A trial's values are gone when Revit closes. Emergency lighting is not tried this way: it is judged on zones.
 
 ## Rules
 
@@ -74,3 +104,5 @@ was closed. `revit_list_instances` shows the running one; pin it with `revit_sel
 6. `revit_lightcalcs_run rooms=["<number>"] mode=Emergency`: `validation_failed`, `missing` names the spacing, height and factor; no area is added.
 7. The same with them: `completed` in `revit_lightcalcs_job`, and `revit_lightcalcs_get_results` gives the values the window shows for the new area.
 8. `revit_lightcalcs_set_light_file` for a type without a file: `revit_lightcalcs_list_luminaires` then shows it as usable, and the window's Luminaires page shows the same file. A path that does not exist is refused.
+9. `revit_lightcalcs_try_layout` for an empty room with two layouts: `revit_lightcalcs_job` gives values for both, `revit_lightcalcs_status` shows no
+   new area and the model has no new element. Place the passing one, run the room: the same values.

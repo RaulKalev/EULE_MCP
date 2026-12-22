@@ -52,6 +52,21 @@ public class LightCalcsProtocolTests
         Assert.Contains("Class 204", Assert.Single(Protocol.Warnings(JObject.Parse("{\"areasToCalculateAgain\":[\"Class 204\"]}"))));
     }
 
+    [Fact]
+    public void Trial_CarriesOnlyWhatWasGiven_AndSaysNothingIsPlaced()
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["room"] = "204", ["layouts"] = JArray.Parse("[{\"columns\":3,\"rows\":2}]"), ["type"] = null, ["keepTypes"] = new string[0],
+            ["requiredAverageLx"] = 500.0, ["rooms"] = new[] { "1" }, ["document"] = ""
+        };
+        Assert.Equal("{\"operation\":\"tryLayout\",\"room\":\"204\",\"keepTypes\":[],\"layouts\":[{\"columns\":3,\"rows\":2}],\"requiredAverageLx\":500.0}",
+            Protocol.TryLayoutRequest(args));
+        Assert.Contains("needs 4", Protocol.CheckApiVersion(3, Protocol.TrialApiVersion));
+        Assert.Contains("not placed", Assert.Single(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"layouts\":[{}]}"))));
+        Assert.Empty(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"state\":\"canceled\",\"layouts\":[]}")));
+    }
+
     [Theory]
     [InlineData("{\"ok\":true,\"status\":\"done\",\"message\":\"2 room(s).\"}", "2 room(s).", null)]
     [InlineData("{\"ok\":false,\"status\":\"refused\",\"message\":\"There is no level 'x'.\"}", "There is no level 'x'.", "validation_failed")]

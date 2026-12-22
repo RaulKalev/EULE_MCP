@@ -126,6 +126,7 @@ public class App : IExternalApplication
             handler.RegisterTool(new LightCalcsListRoomsTool());
             handler.RegisterTool(new LightCalcsListLuminairesTool());
             handler.RegisterTool(new LightCalcsRunTool());
+            handler.RegisterTool(new LightCalcsTryLayoutTool());
             handler.RegisterTool(new LightCalcsJobTool());
             handler.RegisterTool(new LightCalcsGetResultsTool());
             handler.RegisterTool(new LightCalcsSetLightFileTool());
