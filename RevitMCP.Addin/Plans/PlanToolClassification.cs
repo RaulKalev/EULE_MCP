@@ -62,7 +62,7 @@ public static class PlanToolClassification
         "revit_page_", "revit_reconcile_link_", "revit_request_link_", "sync_ifc_", "config_", "file_", "excel_",
         // Change connector files or records, not the model (H1).
         "revit_flip_",
-        // A calculation saves an area in the LightCalcs plugin, beside the model.
+        // A calculation or a chosen light file is saved in the LightCalcs plugin, beside the model.
         "revit_lightcalcs_",
         // Takes a circuit off its panel; the circuit and its elements stay.
         "revit_disconnect_circuit_",

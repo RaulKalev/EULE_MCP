@@ -48,3 +48,21 @@ public sealed class LightCalcsGetResultsTool : IRevitMcpTool
             ToolArguments.GetString(request.Arguments, "area"),
             ToolArguments.GetString(request.Arguments, "mode")), LightCalcsProtocol.RunApiVersion));
 }
+
+/// <summary>revit_lightcalcs_set_light_file: gives a luminaire type the IES or LDT file the user named.</summary>
+public sealed class LightCalcsSetLightFileTool : IRevitMcpTool
+{
+    public string Name => "revit_lightcalcs_set_light_file";
+    public string Description =>
+        "Gives a luminaire type the IES or LDT file the user named, in every LightCalcs area of the project. Saved in the plugin; the model does not change.";
+    // The file choice is the plugin's own setting, not the model's
+    public ToolPermission Permission => ToolPermission.DirectEdit;
+    public ToolCategory Category => ToolCategory.Electrical;
+
+    public Task<McpToolResult> ExecuteAsync(UIApplication uiapp, McpToolRequest request, CancellationToken cancellationToken)
+        => Task.FromResult(LightCalcsExecutor.Run(uiapp, request, LightCalcsProtocol.SetLightFileRequest(
+            ToolArguments.GetString(request.Arguments, "type"),
+            ToolArguments.GetString(request.Arguments, "path"),
+            request.Arguments.TryGetValue("turnDeg", out var turn) && turn != null ? ToolArguments.GetInt(request.Arguments, "turnDeg", -1) : null,
+            ToolArguments.GetString(request.Arguments, "category")), LightCalcsProtocol.LightFileApiVersion));
+}

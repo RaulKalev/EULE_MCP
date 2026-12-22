@@ -43,6 +43,15 @@ public class LightCalcsProtocolTests
         Assert.Empty(Protocol.Warnings(JObject.Parse("{\"missing\":[],\"results\":\"Current\"}")));
     }
 
+    [Fact]
+    public void LightFile_SendsTheTurnOnlyWhenGiven_AndTellsWhatIsOutdated()
+    {
+        Assert.Equal("{\"operation\":\"setLightFile\",\"type\":\"F : A\",\"path\":\"C:\\\\a.ldt\"}", Protocol.SetLightFileRequest("F : A", @" C:\a.ldt ", null, ""));
+        Assert.Contains("\"turnDeg\":0", Protocol.SetLightFileRequest("F : A", "a", 0, null));
+        Assert.Contains("needs 3", Protocol.CheckApiVersion(2, Protocol.LightFileApiVersion));
+        Assert.Contains("Class 204", Assert.Single(Protocol.Warnings(JObject.Parse("{\"areasToCalculateAgain\":[\"Class 204\"]}"))));
+    }
+
     [Theory]
     [InlineData("{\"ok\":true,\"status\":\"done\",\"message\":\"2 room(s).\"}", "2 room(s).", null)]
     [InlineData("{\"ok\":false,\"status\":\"refused\",\"message\":\"There is no level 'x'.\"}", "There is no level 'x'.", "validation_failed")]

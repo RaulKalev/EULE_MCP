@@ -24,7 +24,7 @@ public static class BridgeToolGroups
         ["devices"] = "Room geometry, device codes, room-based device placement and device/fire-alarm audits",
         ["electrical"] = "Circuits, panels, wires/cables, voltage drop, fire alarm circuits, patch panels, cable tray and conduit runs (containment)",
         ["panelschematics"] = "PanelSchematics plugin (Kilbiskeemid): panel tables, empty rows, circuit row parameters, its Extensible Storage data",
-        ["lightcalcs"] = "LightCalcs plugin (lighting calculations): its state and areas, rooms, luminaire types and their light files, running a calculation and its results",
+        ["lightcalcs"] = "LightCalcs plugin (lighting calculations): its state and areas, rooms, luminaire types and their light files, setting a light file, running a calculation and its results",
         ["ifc"] = "IFC links, IFC spaces to rooms, linked-model element queries",
         ["views"] = "Views, sheets, schedules (read definitions and rows, create, edit, place on sheets, export), title blocks, revisions, view templates, view filters",
         ["tags"] = "Tags, dimensions, text notes, detail lines, filled regions and their types, view alignment",
