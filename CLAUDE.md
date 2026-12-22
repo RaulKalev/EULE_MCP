@@ -159,7 +159,8 @@ and never estimate illuminance or judge it yourself: `revit_lightcalcs_run` list
 it at once. A light file the user named goes in with `revit_lightcalcs_set_light_file`; never search for one. Then
 `revit_lightcalcs_job waitSeconds=25` and `revit_lightcalcs_get_results`. To find a layout, calculate it with `revit_lightcalcs_try_layout`,
 which places nothing; never place luminaires to try them. *Finding a layout* in the document says when to stop and how to place the chosen one. The user must close the plugin's
-window before a run.
+window before a run. `revit_lightcalcs_report` writes the plugin's PDF report; `revit_lightcalcs_draw` (preview first) draws results in a plan view or
+removes them.
 
 ## Annotation lines and checks
 

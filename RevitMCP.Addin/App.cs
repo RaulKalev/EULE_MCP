@@ -130,6 +130,9 @@ public class App : IExternalApplication
             handler.RegisterTool(new LightCalcsJobTool());
             handler.RegisterTool(new LightCalcsGetResultsTool());
             handler.RegisterTool(new LightCalcsSetLightFileTool());
+            handler.RegisterTool(new LightCalcsReportTool());
+            handler.RegisterTool(new LightCalcsPreviewDrawTool());
+            handler.RegisterTool(new LightCalcsDrawTool());
             handler.RegisterTool(new GetElementRoomsTool());
             handler.RegisterTool(new GetRoomBoundariesTool());
             handler.RegisterTool(new RevitMCP.Addin.Tools.ModelPages.PublishPageTool());

@@ -49,7 +49,9 @@ public static class PlanToolClassification
         // Editing a loaded family reloads it; new types and nested families appear in the project.
         "revit_edit_detail_family",
         // #168: a model-family edit creates forms, parameters and types, and a loaded family is loaded back.
-        "revit_edit_model_family"
+        "revit_edit_model_family",
+        // Draws a calculation's results as filled regions, lines and labels in a view.
+        "revit_lightcalcs_draw"
     };
 
     private static readonly string[] ModifyingPrefixes =
@@ -63,6 +65,7 @@ public static class PlanToolClassification
         // Change connector files or records, not the model (H1).
         "revit_flip_",
         // A calculation or a chosen light file is saved in the LightCalcs plugin, beside the model.
+        // A report is a file.
         "revit_lightcalcs_",
         // Takes a circuit off its panel; the circuit and its elements stay.
         "revit_disconnect_circuit_",

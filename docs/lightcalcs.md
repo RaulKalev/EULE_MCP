@@ -2,9 +2,9 @@
 
 The `lightcalcs` tool group runs lighting calculations in the LightCalcs plugin
 ([RaulKalev/Revit.LightCalcs](https://github.com/RaulKalev/Revit.LightCalcs)): it reads rooms, luminaires and their light
-files, gives a type its light file, starts a calculation and reads its results. The tools call the plugin's own automation API in the same Revit
-session, so an agent gets the same rooms, luminaires and values as the plugin's window. They never open the window and
-never change the model: a layout found with them is placed with the connector's placing tools.
+files, gives a type its light file, starts a calculation, reads its results, writes the PDF report and draws results in a plan view. The tools call the plugin's own automation API in the same Revit
+session, so an agent gets the same rooms, luminaires and values as the plugin's window. They never open the window.
+Only `draw` changes the model: a layout found with them is placed with the connector's placing tools.
 
 | Tool | Access | Purpose |
 |---|---|---|
@@ -16,9 +16,12 @@ never change the model: a layout found with them is placed with the connector's 
 | `revit_lightcalcs_try_layout` | Read-only | Calculates up to 12 layouts of a luminaire type in one room without placing anything. |
 | `revit_lightcalcs_job` | Direct (the plugin's areas) | A calculation's state or a trial's layouts, waiting for its end (`waitSeconds` up to 25), or `cancel`. |
 | `revit_lightcalcs_get_results` | Read-only | Lux, uniformity, UGR, zones and the plugin's verdicts, by `jobId` or `area`. |
+| `revit_lightcalcs_report` | Direct (a file) | Writes the PDF report of the plugin's report dialog, with CSV files if asked. |
+| `revit_lightcalcs_preview_draw` / `revit_lightcalcs_draw` | Read-only / approval | Draws an area's results in a plan view, or removes the drawing (`remove`). |
 
 The group is not in the `core` profile: find the tools with `revit_tools_search`, or start the bridge with
-`--tool-groups lightcalcs`. `run`, `job` and `get_results` need automation API 2 in the plugin, `set_light_file` 3, `try_layout` 4. They ask
+`--tool-groups lightcalcs`. `run`, `job` and `get_results` need automation API 2 in the plugin, `set_light_file` 3, `try_layout` 4, `report` and
+`draw` 5. Except for `draw` they ask
 for no approval in Revit, because the areas and light files are the plugin's own data beside the model.
 
 ## Calculating
@@ -64,6 +67,29 @@ placed in the model to be calculated: the plugin calculates them from their poin
 
 A trial's values are gone when Revit closes. Emergency lighting is not tried this way: it is judged on zones.
 
+## The report
+
+For "make a report of these": the areas must be calculated already.
+
+1. `revit_lightcalcs_report` with `areas` (without them: the ones ticked in the plugin's report dialog). Leave out what the user did not say; the
+   plugin then takes it from its report dialog, so the PDF is the one the window would save.
+2. `revit_lightcalcs_job waitSeconds=25` until `completed`.
+3. Tell the user the `path`, the page count, `areasLeftOut`, areas with `Outdated` results (they get no verdict) and `emptyProjectFields`. The
+   project details are typed in the plugin's report dialog; do not make them up.
+
+An existing file is refused: ask before `overwrite=true`. Without a `path` the file goes beside the last report or the model, under a free name.
+
+## Drawing results in a view
+
+1. `revit_lightcalcs_preview_draw` with `area` and, unless the active view is the right plan, `view`. Check the warnings: a plan of another level is
+   named there. An earlier LightCalcs drawing in the view is replaced.
+2. `revit_lightcalcs_draw` with the same arguments. The user approves it in Revit; in Direct Edit mode Revit does not ask, so get the user's yes
+   to the view in the conversation first.
+3. Tell the user what the colours mean (`colours`): no legend is drawn.
+4. `remove=true` with the `view` takes the drawing away again, and only that. Its `LightCalcs_` region, line and text types stay in the model.
+
+The drawing does not follow the model: after a new calculation draw it again.
+
 ## Rules
 
 - **Never assume a light file, a maintenance factor or a required value.** A type in `typesWithoutUsableLightFile` cannot
@@ -106,3 +132,7 @@ was closed. `revit_list_instances` shows the running one; pin it with `revit_sel
 8. `revit_lightcalcs_set_light_file` for a type without a file: `revit_lightcalcs_list_luminaires` then shows it as usable, and the window's Luminaires page shows the same file. A path that does not exist is refused.
 9. `revit_lightcalcs_try_layout` for an empty room with two layouts: `revit_lightcalcs_job` gives values for both, `revit_lightcalcs_status` shows no
    new area and the model has no new element. Place the passing one, run the room: the same values.
+10. `revit_lightcalcs_report areas=["<area>"]`, then `revit_lightcalcs_job`: the PDF has the same pages as the one saved from the plugin's report dialog
+    with only that area ticked.
+11. `revit_lightcalcs_preview_draw` and `revit_lightcalcs_draw` for the area in a floor plan: the same picture as the window's *Draw in Revit view*. With
+    `remove=true` the view is as before, and a repeat is refused because nothing is drawn there.
