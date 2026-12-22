@@ -24,6 +24,9 @@ public static class LightCalcsProtocol
     /// <summary>The plugin API version that gives a luminaire type its light file.</summary>
     public const int LightFileApiVersion = 3;
 
+    /// <summary>The plugin API version that calculates layouts without placing them.</summary>
+    public const int TrialApiVersion = 4;
+
     public const string OpStatus = "status";
     public const string OpListRooms = "listRooms";
     public const string OpListLuminaires = "listLuminaires";
@@ -31,6 +34,7 @@ public static class LightCalcsProtocol
     public const string OpJob = "job";
     public const string OpGetResults = "getResults";
     public const string OpSetLightFile = "setLightFile";
+    public const string OpTryLayout = "tryLayout";
 
     /// <summary>The fields of a run request. The plugin checks them, so a wrong one is refused in one place.</summary>
     public static readonly string[] RunFields =
@@ -39,6 +43,10 @@ public static class LightCalcsProtocol
         "ceilingReflectance", "wallReflectance", "floorReflectance", "ceilingHeightM", "eyeHeightM",
         "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile", "leaveOutTypes", "withoutVerdict"
     };
+
+    /// <summary>The fields of a trial of layouts: its own, and a run's settings for normal lighting.</summary>
+    public static readonly string[] TrialFields = new[] { "room", "type", "mountingHeightM", "rotationDeg", "keepTypes", "layouts" }
+        .Concat(RunFields.Except(new[] { "rooms", "area", "areaName", "leaveOutTypes" })).ToArray();
 
     public static string StatusRequest() => new JObject { ["operation"] = OpStatus }.ToString(Formatting.None);
 
@@ -66,10 +74,15 @@ public static class LightCalcsProtocol
     /// A run request with only the settings that were given: the plugin tells the others apart, and what the user has to
     /// decide comes back as missing. An empty leaveOutTypes is given (no type is left out); an empty text is not.
     /// </summary>
-    public static string RunRequest(IReadOnlyDictionary<string, object?> arguments)
+    public static string RunRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpRun, RunFields, arguments);
+
+    /// <summary>A trial of layouts, with only what was given, as for a run. An empty keepTypes is given (no luminaire stays).</summary>
+    public static string TryLayoutRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpTryLayout, TrialFields, arguments);
+
+    private static string WithGiven(string operation, string[] fields, IReadOnlyDictionary<string, object?> arguments)
     {
-        var request = new JObject { ["operation"] = OpRun };
-        foreach (var name in RunFields)
+        var request = new JObject { ["operation"] = operation };
+        foreach (var name in fields)
         {
             if (!arguments.TryGetValue(name, out var value) || value == null) continue;
             var token = value as JToken ?? JToken.FromObject(value);
@@ -150,6 +163,8 @@ public static class LightCalcsProtocol
             warnings.Add("The results of these areas are now outdated: " + string.Join("; ", outdated.Select(a => a.ToString())) + ". Tell the user; calculate them again only if asked.");
         if (data["results"]?.Type == JTokenType.String && (string?)data["results"] == "Outdated")
             warnings.Add("These results are outdated: the area changed or was calculated again after them. Do not present them as current.");
+        if (data["trial"]?.Type == JTokenType.Boolean && (bool)data["trial"]! && data["layouts"] is JArray)
+            warnings.Add("These layouts are calculated, not placed: nothing is in the model. Show the user the ones that pass and let them choose before placing one.");
         if (data["unloadedLinks"]?.Type == JTokenType.Integer && (int)data["unloadedLinks"]! > 0)
             warnings.Add($"{data["unloadedLinks"]} link(s) are not loaded, so their rooms are missing.");
         if (data["notEnclosed"]?.Type == JTokenType.Integer && (int)data["notEnclosed"]! > 0)

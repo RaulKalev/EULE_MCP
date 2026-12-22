@@ -157,7 +157,8 @@ light files, runs calculations and reads their results through the LightCalcs pl
 must be active. Start with `revit_lightcalcs_status`. Never assume a light file, a maintenance factor or a required value,
 and never estimate illuminance or judge it yourself: `revit_lightcalcs_run` lists what is missing, ask the user for all of
 it at once. A light file the user named goes in with `revit_lightcalcs_set_light_file`; never search for one. Then
-`revit_lightcalcs_job waitSeconds=25` and `revit_lightcalcs_get_results`. The user must close the plugin's
+`revit_lightcalcs_job waitSeconds=25` and `revit_lightcalcs_get_results`. To find a layout, calculate it with `revit_lightcalcs_try_layout`,
+which places nothing; never place luminaires to try them. *Finding a layout* in the document says when to stop and how to place the chosen one. The user must close the plugin's
 window before a run.
 
 ## Annotation lines and checks
