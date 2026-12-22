@@ -13,6 +13,7 @@ using RevitMCP.Addin.Tools.Graph;
 #if !REVIT2024
 using RevitMCP.Addin.Tools.IfcSpaceToRoom;
 #endif
+using RevitMCP.Addin.Tools.LightCalcs;
 using RevitMCP.Addin.Tools.PanelSchematics;
 using RevitMCP.Addin.Tools.ParameterQA;
 using RevitMCP.Addin.Tools.Reports;
@@ -120,6 +121,10 @@ public class App : IExternalApplication
             handler.RegisterTool(new PanelSchematicsCreatePagesTool());
             handler.RegisterTool(new PanelSchematicsSnapshotTool());
             handler.RegisterTool(new PanelSchematicsSelfTestTool());
+            // LightCalcs plugin: rooms, luminaires and light files for a lighting calculation
+            handler.RegisterTool(new LightCalcsStatusTool());
+            handler.RegisterTool(new LightCalcsListRoomsTool());
+            handler.RegisterTool(new LightCalcsListLuminairesTool());
             handler.RegisterTool(new GetElementRoomsTool());
             handler.RegisterTool(new GetRoomBoundariesTool());
             handler.RegisterTool(new RevitMCP.Addin.Tools.ModelPages.PublishPageTool());

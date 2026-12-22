@@ -2,7 +2,7 @@
 
 EULE MCP connects Claude Code, Codex, and Antigravity CLI to a live Autodesk Revit model through the [Model Context Protocol](https://modelcontextprotocol.io). It provides local model queries, discipline workflows, controlled writes, QA, reporting, and file operations without requiring users to write Revit API scripts.
 
-The current bridge exposes **429 MCP tools**. The compact `core` profile is advertised by default, and `revit_tools_search` finds the rest by intent.
+The current bridge exposes **517 MCP tools**. The compact `core` profile is advertised by default, and `revit_tools_search` finds the rest by intent.
 
 ## Documentation
 
@@ -63,6 +63,7 @@ The [EULE MCP Wiki](https://github.com/RaulKalev/EULE_MCP/wiki) is the main docu
 | [Annotation lines and sheet checks](docs/annotation-and-sheets.md) | 4 | Change line endpoints in place, draw a rectangle in one call, find overlapping text in a view or sheet, read title block values and check them against the real sheet size; also pixel-to-model mapping of exported images, plain formatting on text edits and block sizes from a DWG |
 | [Geometry queries](docs/geometry-queries.md) | 6 | Element geometry in mm, elements in a box or within a radius, nearest wall/ceiling/floor/roof, line of sight, clearance around a device — host and links |
 | [BCF clashes and clash fixes](docs/bcf-clashes.md) | 4 | Read BCF files, match topics to host and linked elements by IFC GlobalId, re-check each clash, propose clearing moves and apply them with verification |
+| [LightCalcs: lighting calculations](docs/lightcalcs.md) | 3 | Whether the LightCalcs plugin is loaded and its areas, the rooms of a level with their luminaire counts, luminaire types in rooms with their IES/LDT files. Reading only; not yet run in Revit |
 | [Export: PDF, DWG, DXF, IFC](docs/export.md) | 4 | Sheets to PDF/DWG/DXF as the EliteSheets plugin makes them (merged drawings `…-7-05_…--1/--2` as one combined PDF and one DXF/DWG in the template), the model to IFC, company file names, overwrite or timestamp policy, export followed by the delivery and register check |
 | [Model state and health audit](docs/model-state.md) | 6 | Phases, design options and worksets in queries and filters, set element and view phases, model health audit published as a page |
 

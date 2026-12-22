@@ -150,6 +150,13 @@ keep; on `plugin_unavailable` ask them to run Kirjuta + Joonista themselves. To 
 project, always with `requireDocument`. The storage formats live in
 `RevitMCP.Addin/PanelSchematics/PanelSchematicsContract.cs` and must follow the plugin's source.
 
+## LightCalcs plugin (lighting calculations)
+
+The `lightcalcs` group (`revit_lightcalcs_*`, see [`docs/lightcalcs.md`](docs/lightcalcs.md)) reads rooms, luminaire types and
+light files through the LightCalcs plugin, which must be loaded; the document must be active. Start with
+`revit_lightcalcs_status`. Never assume a light file, a maintenance factor or a required value, and never estimate
+illuminance yourself: ask the user for what the plugin reports missing.
+
 ## Annotation lines and checks
 
 Resize detail and model lines in place with `revit_set_line_geometry` instead of delete and redraw (ids, tags and

@@ -1,4 +1,3 @@
-using System.IO;
 using System.Reflection;
 using Autodesk.Revit.UI;
 using Newtonsoft.Json.Linq;
@@ -45,64 +44,8 @@ internal static class PluginAutomation
     {
         error = null;
         status = null;
-        var candidates = new List<PluginCandidates.Candidate>();
-        var runs = new Dictionary<PluginCandidates.Candidate, MethodInfo>();
-        bool pluginLoaded = false;
-
-        var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-        for (int order = 0; order < assemblies.Length; order++)
-        {
-            var assembly = assemblies[order];
-            AssemblyName name;
-            try { name = assembly.GetName(); }
-            catch { continue; }
-            if (!string.Equals(name.Name, PluginAutomationProtocol.AssemblyName, StringComparison.OrdinalIgnoreCase))
-                continue;
-            pluginLoaded = true;
-
-            Type? type;
-            try { type = assembly.GetType(PluginAutomationProtocol.TypeName, throwOnError: false); }
-            catch { type = null; }
-            if (type == null) continue;
-
-            var run = type.GetMethod(PluginAutomationProtocol.RunMethod, BindingFlags.Public | BindingFlags.Static, null,
-                new[] { typeof(UIApplication), typeof(string) }, null);
-            if (run == null || run.ReturnType != typeof(string)) continue;
-
-            int version = 0;
-            try
-            {
-                if (type.GetField(PluginAutomationProtocol.ApiVersionField, BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is int v)
-                    version = v;
-            }
-            catch { version = 0; }
-
-            string location = string.Empty;
-            DateTime? fileTime = null;
-            try
-            {
-                location = assembly.IsDynamic ? string.Empty : assembly.Location ?? string.Empty;
-                if (location.Length > 0 && File.Exists(location))
-                    fileTime = File.GetLastWriteTimeUtc(location);
-            }
-            catch { /* loaded from bytes, or no access: load order decides */ }
-
-            string mvid = string.Empty;
-            try { mvid = assembly.ManifestModule.ModuleVersionId.ToString(); }
-            catch { mvid = string.Empty; }
-
-            var candidate = new PluginCandidates.Candidate
-            {
-                LoadOrder = order,
-                ApiVersion = version,
-                AssemblyVersion = name.Version?.ToString() ?? string.Empty,
-                Location = location,
-                FileTimeUtc = fileTime,
-                Mvid = mvid
-            };
-            candidates.Add(candidate);
-            runs[candidate] = run;
-        }
+        var candidates = LoadedPluginScan.Find(PluginAutomationProtocol.AssemblyName, PluginAutomationProtocol.TypeName,
+            PluginAutomationProtocol.RunMethod, PluginAutomationProtocol.ApiVersionField, out var runs, out var pluginLoaded);
 
         var best = PluginCandidates.Choose(candidates, out var reason);
         if (best == null)
