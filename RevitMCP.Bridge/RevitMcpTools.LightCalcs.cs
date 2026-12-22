@@ -60,6 +60,27 @@ internal sealed partial class RevitMcpTools
         return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_list_luminaires", args, cancellationToken));
     }
 
+    [McpServerTool(Name = "revit_lightcalcs_set_light_file"),
+     Description("Gives a luminaire type (valgusti tüüp) the IES or LDT light file (valgusfail) the user named, as choosing it in the LightCalcs window does: it then holds in every area of the project. ONLY with a file the user gave or confirmed for this type: never search for, pick or guess one, and never use another product's file. Unusable files are refused with the reason. Show the user fileSays (the luminaire named in the file), replacedPath, areasToCalculateAgain (their results are now outdated) and notes (direction, mounting). Refused while the plugin's window is open or a calculation runs. The Revit model does not change.")]
+    public async Task<string> LightCalcsSetLightFile(
+        [Description("Luminaire type, \"Family : Type\", from revit_lightcalcs_list_luminaires.")] string type,
+        [Description("Full path of the .ies or .ldt file on the user's computer, from the user.")] string path,
+        [Description("Turn of the light about the luminaire's axis: 0, 90, 180 or 270. Default: the type keeps the turn it has. Matters when the light is not the same in all directions; from the user.")] int? turnDeg = null,
+        [Description(LightCalcsCategoryDescription)] string? category = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["type"] = type,
+            ["path"] = path,
+            ["turnDeg"] = turnDeg,
+            ["category"] = category ?? string.Empty,
+            ["document"] = document ?? string.Empty
+        };
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_set_light_file", args, cancellationToken));
+    }
+
     [McpServerTool(Name = "revit_lightcalcs_run"),
      Description("Starts a lighting calculation (valgusarvutus) in the LightCalcs plugin and answers at once with a jobId; follow it with revit_lightcalcs_job, then revit_lightcalcs_get_results. Give rooms (makes a new LightCalcs area, which the plugin's window then shows) or area (calculates an existing one again from the model as it is now, keeping what you do not give). NEVER choose mode, spacing, height, maintenance factor, required values or light files yourself: pass only what the user said. Without them nothing is calculated and the answer lists all of them in missing and typesWithoutUsableLightFile: ask the user once for everything. Show the user settings.notGiven (values taken from the area or the plugin's starting values) and notes. Refused while the plugin's window is open. The Revit model does not change.")]
     public async Task<string> LightCalcsRun(

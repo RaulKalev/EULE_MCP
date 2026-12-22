@@ -21,12 +21,16 @@ public static class LightCalcsProtocol
     /// <summary>The plugin API version that calculates and gives results.</summary>
     public const int RunApiVersion = 2;
 
+    /// <summary>The plugin API version that gives a luminaire type its light file.</summary>
+    public const int LightFileApiVersion = 3;
+
     public const string OpStatus = "status";
     public const string OpListRooms = "listRooms";
     public const string OpListLuminaires = "listLuminaires";
     public const string OpRun = "run";
     public const string OpJob = "job";
     public const string OpGetResults = "getResults";
+    public const string OpSetLightFile = "setLightFile";
 
     /// <summary>The fields of a run request. The plugin checks them, so a wrong one is refused in one place.</summary>
     public static readonly string[] RunFields =
@@ -92,6 +96,17 @@ public static class LightCalcsProtocol
         return request.ToString(Formatting.None);
     }
 
+    /// <summary>A light file for a type. The turn is sent only when given, so the type keeps the one it has.</summary>
+    public static string SetLightFileRequest(string? type, string? path, int? turnDeg, string? category)
+    {
+        var request = new JObject { ["operation"] = OpSetLightFile };
+        Add(request, "type", type);
+        Add(request, "path", path);
+        if (turnDeg != null) request["turnDeg"] = turnDeg;
+        Add(request, "category", category);
+        return request.ToString(Formatting.None);
+    }
+
     private static void Add(JObject request, string name, string? value)
     {
         var text = (value ?? string.Empty).Trim();
@@ -131,6 +146,8 @@ public static class LightCalcsProtocol
                          string.Join("; ", missing.Select(t => t.ToString())) + ". Ask the user for the file; never assume one.");
         if (data["missing"] is JArray { Count: > 0 })
             warnings.Add("Ask the user for everything in 'missing' at once; never choose the values yourself.");
+        if (data["areasToCalculateAgain"] is JArray { Count: > 0 } outdated)
+            warnings.Add("The results of these areas are now outdated: " + string.Join("; ", outdated.Select(a => a.ToString())) + ". Tell the user; calculate them again only if asked.");
         if (data["results"]?.Type == JTokenType.String && (string?)data["results"] == "Outdated")
             warnings.Add("These results are outdated: the area changed or was calculated again after them. Do not present them as current.");
         if (data["unloadedLinks"]?.Type == JTokenType.Integer && (int)data["unloadedLinks"]! > 0)
