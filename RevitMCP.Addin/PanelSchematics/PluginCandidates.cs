@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace RevitMCP.Addin.PanelSchematics;
 
 /// <summary>
-/// Which loaded PanelSchematicsV2 assembly answers the connector (issue #194). A hot reload (ricaun AppLoader) leaves
+/// Which loaded build of a plugin (PanelSchematicsV2, LightCalcs) answers the connector (issue #194). A hot reload (ricaun AppLoader) leaves
 /// the previous build loaded beside the new one, both with the same ApiVersion, so the newest build must be chosen on
 /// purpose and every result must say which one answered. No Revit API here, so it is unit-tested.
 /// </summary>
@@ -77,11 +77,11 @@ public static class PluginCandidates
     };
 
     /// <summary>A warning when more than one plugin build is loaded, so a stale target is visible.</summary>
-    public static string? Warning(Candidate chosen, IReadOnlyList<Candidate> all)
+    public static string? Warning(Candidate chosen, IReadOnlyList<Candidate> all, string pluginName = "PanelSchematicsV2")
     {
         if (all.Count <= 1) return null;
         var others = all.Where(c => !ReferenceEquals(c, chosen)).Select(Text);
-        return $"{all.Count} PanelSchematicsV2 builds are loaded in this Revit session (a hot reload keeps the old one). The connector " +
+        return $"{all.Count} {pluginName} builds are loaded in this Revit session (a hot reload keeps the old one). The connector " +
                $"called {Text(chosen)}; also loaded: {string.Join("; ", others)}. If the answering build is not the one under test, " +
                "restart Revit before trusting the result.";
     }
