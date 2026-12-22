@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using RevitMCP.Core.Models;
 
 namespace RevitMCP.Bridge;
 
@@ -41,7 +42,7 @@ internal sealed partial class RevitMcpTools
     [McpServerTool(Name = "revit_lightcalcs_list_luminaires", ReadOnly = true),
      Description("Lists the luminaire types in rooms for a lighting calculation, as LightCalcs has them: count, mounting, and the light file (IES or LDT: path, usable, format, fluxLm), plus the luminaires per room and typesWithoutUsableLightFile. Types without a usable file cannot be calculated: ask the user for the file, never assume one. Changes nothing.")]
     public async Task<string> LightCalcsListLuminaires(
-        [Description("Rooms by key, number or \"number name\" from revit_lightcalcs_list_rooms. Default: every room of the level.")] string[]? rooms = null,
+        [Description("Rooms by key, number, \"number name\" or name from revit_lightcalcs_list_rooms. Default: every room of the level.")] string[]? rooms = null,
         [Description("Level name; * = every level. Default: with rooms, any level; without, the active floor plan's.")] string? level = null,
         [Description(LightCalcsCategoryDescription)] string? category = null,
         [Description("Add the luminaires' element ids to each type. Default false.")] bool includeElementIds = false,
@@ -57,5 +58,107 @@ internal sealed partial class RevitMcpTools
             ["document"] = document ?? string.Empty
         };
         return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_list_luminaires", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_lightcalcs_run"),
+     Description("Starts a lighting calculation (valgusarvutus) in the LightCalcs plugin and answers at once with a jobId; follow it with revit_lightcalcs_job, then revit_lightcalcs_get_results. Give rooms (makes a new LightCalcs area, which the plugin's window then shows) or area (calculates an existing one again from the model as it is now, keeping what you do not give). NEVER choose mode, spacing, height, maintenance factor, required values or light files yourself: pass only what the user said. Without them nothing is calculated and the answer lists all of them in missing and typesWithoutUsableLightFile: ask the user once for everything. Show the user settings.notGiven (values taken from the area or the plugin's starting values) and notes. Refused while the plugin's window is open. The Revit model does not change.")]
+    public async Task<string> LightCalcsRun(
+        [Description("Rooms by key, number, \"number name\" or name from revit_lightcalcs_list_rooms: one new area is made of them. Rooms on different floors need separate areas.")] string[]? rooms = null,
+        [Description("Instead of rooms: id or name of an existing area from revit_lightcalcs_status.")] string? area = null,
+        [Description("Emergency (EN 1838, direct light only) or Normal (EN 12464-1, with reflections and UGR). Required with rooms and for an area with both.")] string? mode = null,
+        [Description("Distance between calculation points, m (0.1-10).")] double? gridSpacingM = null,
+        [Description("Height of the points above the floor, m (0-10): 0 = floor, for escape routes.")] double? heightM = null,
+        [Description("Strip along the walls without points, m (0-10).")] double? borderM = null,
+        [Description("Maintenance factor 0.01-1, from the user.")] double? maintenanceFactor = null,
+        [Description("Normal only: required average illuminance, lx, from the user.")] double? requiredAverageLx = null,
+        [Description("Normal only: required uniformity U0 (0.01-1), from the user.")] double? requiredUniformity = null,
+        [Description("Normal only: highest UGR allowed (10-40), from the user.")] double? highestUgr = null,
+        [Description("Normal only: what the rooms are used for, printed with the required values.")] string? utilisationProfile = null,
+        [Description("Normal only: ceiling reflectance 0-0.95.")] double? ceilingReflectance = null,
+        [Description("Normal only: wall reflectance 0-0.95.")] double? wallReflectance = null,
+        [Description("Normal only: floor reflectance 0-0.95.")] double? floorReflectance = null,
+        [Description("Normal only: ceiling height above the floor, m (1-50). Default: the room's highest ceiling luminaire.")] double? ceilingHeightM = null,
+        [Description("Normal only: height of the observers' eyes for UGR, m (0.5-3).")] double? eyeHeightM = null,
+        [Description("Luminaire types (\"Family : Type\") that take no part, e.g. normal luminaires in an emergency calculation. [] = every type takes part.")] string[]? leaveOutTypes = null,
+        [Description("true only when the user agreed to values without a pass or fail: the maintenance factor and required values may then be missing.")] bool withoutVerdict = false,
+        [Description("With rooms: level name; default: any level.")] string? level = null,
+        [Description(LightCalcsCategoryDescription)] string? category = null,
+        [Description("With rooms: the new area's name. Default: the rooms' names.")] string? areaName = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["rooms"] = rooms,
+            ["area"] = area,
+            ["mode"] = mode,
+            ["gridSpacingM"] = gridSpacingM,
+            ["heightM"] = heightM,
+            ["borderM"] = borderM,
+            ["maintenanceFactor"] = maintenanceFactor,
+            ["requiredAverageLx"] = requiredAverageLx,
+            ["requiredUniformity"] = requiredUniformity,
+            ["highestUgr"] = highestUgr,
+            ["utilisationProfile"] = utilisationProfile,
+            ["ceilingReflectance"] = ceilingReflectance,
+            ["wallReflectance"] = wallReflectance,
+            ["floorReflectance"] = floorReflectance,
+            ["ceilingHeightM"] = ceilingHeightM,
+            ["eyeHeightM"] = eyeHeightM,
+            ["leaveOutTypes"] = leaveOutTypes,
+            ["withoutVerdict"] = withoutVerdict,
+            ["level"] = level,
+            ["category"] = category,
+            ["areaName"] = areaName,
+            ["document"] = document ?? string.Empty
+        };
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_run", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_lightcalcs_job"),
+     Description("State of a LightCalcs calculation: running (progressPercent), canceling, completed, canceled or failed, with warnings and savedInArea. waitSeconds (max 25) holds the call until it ends, so call it once per wait instead of polling. cancel=true stops it. While the plugin's window is open the results wait; calling this after the user closed it saves them in the area. Then read them with revit_lightcalcs_get_results.")]
+    public async Task<string> LightCalcsJob(
+        [Description("The jobId from revit_lightcalcs_run. Default: the last one started in this Revit session.")] string? jobId = null,
+        [Description("Stop the calculation. The area keeps the results it had.")] bool cancel = false,
+        [Description("Hold the call up to this many seconds (max 25) until the calculation ends.")] int waitSeconds = 0,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?> { ["jobId"] = jobId ?? string.Empty, ["cancel"] = cancel, ["document"] = document ?? string.Empty };
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(waitSeconds, 0, 25));
+        var result = await pipeClient.SendAsync("revit_lightcalcs_job", args, cancellationToken);
+        args["cancel"] = false;
+        while (LightCalcsJobRuns(result) && DateTimeOffset.UtcNow < deadline)
+        {
+            try { await Task.Delay(1000, cancellationToken); }
+            catch (OperationCanceledException) { break; }
+            var next = await pipeClient.SendAsync("revit_lightcalcs_job", args, cancellationToken);
+            // Revit can be busy for a moment: the last known state is still true
+            if (!next.Success) break;
+            result = next;
+        }
+        return FormatResult(result);
+    }
+
+    private static bool LightCalcsJobRuns(McpToolResult result) =>
+        result.Success && result.Data is Newtonsoft.Json.Linq.JToken data && data.SelectToken("result.state")?.ToString() is "running" or "canceling";
+
+    [McpServerTool(Name = "revit_lightcalcs_get_results", ReadOnly = true),
+     Description("Results of a LightCalcs calculation: per room the average, lowest and highest illuminance (lx) and uniformity, for Normal lighting also UGR, the plugin's verdict (Pass | Fail | NotAssessed with reason) and each check against the required value; for Emergency lighting the zones (escape routes, open areas, places, equipment) with their EN 1838 checks. Give jobId, or area (with mode when it has both lightings). results = Outdated means the area changed afterwards: calculate again. Report the plugin's values and verdicts as they are; never compute or judge illuminance yourself. Changes nothing.")]
+    public async Task<string> LightCalcsGetResults(
+        [Description("The jobId from revit_lightcalcs_run.")] string? jobId = null,
+        [Description("Instead of jobId: id or name of an area from revit_lightcalcs_status.")] string? area = null,
+        [Description("With area: Emergency or Normal, needed when both have results.")] string? mode = null,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["jobId"] = jobId ?? string.Empty,
+            ["area"] = area ?? string.Empty,
+            ["mode"] = mode ?? string.Empty,
+            ["document"] = document ?? string.Empty
+        };
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_get_results", args, cancellationToken));
     }
 }

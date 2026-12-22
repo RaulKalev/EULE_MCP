@@ -18,6 +18,31 @@ public class LightCalcsProtocolTests
         Assert.Equal("{\"operation\":\"listLuminaires\"}", Protocol.ListLuminairesRequest(null, null, null, false));
     }
 
+    [Fact]
+    public void Run_CarriesOnlyWhatWasGiven_SoTheRestIsAskedFromTheUser()
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["rooms"] = new JArray("T4"), ["area"] = "", ["mode"] = "Normal", ["heightM"] = 0.8, ["gridSpacingM"] = null,
+            ["leaveOutTypes"] = new string[0], ["withoutVerdict"] = false, ["document"] = "Test", ["planId"] = "p1"
+        };
+        Assert.Equal("{\"operation\":\"run\",\"rooms\":[\"T4\"],\"mode\":\"Normal\",\"heightM\":0.8,\"leaveOutTypes\":[],\"withoutVerdict\":false}",
+            Protocol.RunRequest(args));
+        Assert.Equal("{\"operation\":\"job\"}", Protocol.JobRequest("", false));
+        Assert.Equal("{\"operation\":\"job\",\"jobId\":\"job_1\",\"cancel\":true}", Protocol.JobRequest("job_1", true));
+        Assert.Equal("{\"operation\":\"getResults\",\"area\":\"T4\",\"mode\":\"Normal\"}", Protocol.GetResultsRequest(null, "T4", "Normal"));
+    }
+
+    [Fact]
+    public void Run_NeedsTheNewerPlugin_AndTellsWhatToAsk()
+    {
+        Assert.Null(Protocol.CheckApiVersion(1));
+        Assert.Contains("needs 2", Protocol.CheckApiVersion(1, Protocol.RunApiVersion));
+        Assert.Contains("missing", Assert.Single(Protocol.Warnings(JObject.Parse("{\"missing\":[{\"field\":\"maintenanceFactor\"}]}"))));
+        Assert.Contains("outdated", Assert.Single(Protocol.Warnings(JObject.Parse("{\"results\":\"Outdated\"}"))));
+        Assert.Empty(Protocol.Warnings(JObject.Parse("{\"missing\":[],\"results\":\"Current\"}")));
+    }
+
     [Theory]
     [InlineData("{\"ok\":true,\"status\":\"done\",\"message\":\"2 room(s).\"}", "2 room(s).", null)]
     [InlineData("{\"ok\":false,\"status\":\"refused\",\"message\":\"There is no level 'x'.\"}", "There is no level 'x'.", "validation_failed")]

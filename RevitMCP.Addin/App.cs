@@ -121,10 +121,13 @@ public class App : IExternalApplication
             handler.RegisterTool(new PanelSchematicsCreatePagesTool());
             handler.RegisterTool(new PanelSchematicsSnapshotTool());
             handler.RegisterTool(new PanelSchematicsSelfTestTool());
-            // LightCalcs plugin: rooms, luminaires and light files for a lighting calculation
+            // LightCalcs plugin: rooms, luminaires and light files, lighting calculations and their results
             handler.RegisterTool(new LightCalcsStatusTool());
             handler.RegisterTool(new LightCalcsListRoomsTool());
             handler.RegisterTool(new LightCalcsListLuminairesTool());
+            handler.RegisterTool(new LightCalcsRunTool());
+            handler.RegisterTool(new LightCalcsJobTool());
+            handler.RegisterTool(new LightCalcsGetResultsTool());
             handler.RegisterTool(new GetElementRoomsTool());
             handler.RegisterTool(new GetRoomBoundariesTool());
             handler.RegisterTool(new RevitMCP.Addin.Tools.ModelPages.PublishPageTool());
