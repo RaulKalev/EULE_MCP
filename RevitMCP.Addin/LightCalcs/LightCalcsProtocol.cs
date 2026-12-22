@@ -27,6 +27,9 @@ public static class LightCalcsProtocol
     /// <summary>The plugin API version that calculates layouts without placing them.</summary>
     public const int TrialApiVersion = 4;
 
+    /// <summary>The plugin API version that writes the PDF report and draws results in a view.</summary>
+    public const int OutputApiVersion = 5;
+
     public const string OpStatus = "status";
     public const string OpListRooms = "listRooms";
     public const string OpListLuminaires = "listLuminaires";
@@ -35,6 +38,11 @@ public static class LightCalcsProtocol
     public const string OpGetResults = "getResults";
     public const string OpSetLightFile = "setLightFile";
     public const string OpTryLayout = "tryLayout";
+    public const string OpReport = "report";
+    public const string OpDraw = "draw";
+
+    public static readonly string[] ReportFields = { "areas", "mode", "path", "language", "csv", "overwrite" };
+    public static readonly string[] DrawFields = { "area", "mode", "view", "quantity", "zonesOnly", "remove" };
 
     /// <summary>The fields of a run request. The plugin checks them, so a wrong one is refused in one place.</summary>
     public static readonly string[] RunFields =
@@ -78,6 +86,17 @@ public static class LightCalcsProtocol
 
     /// <summary>A trial of layouts, with only what was given, as for a run. An empty keepTypes is given (no luminaire stays).</summary>
     public static string TryLayoutRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpTryLayout, TrialFields, arguments);
+
+    /// <summary>A PDF report, with only what was given: the rest is as in the plugin's report dialog.</summary>
+    public static string ReportRequest(IReadOnlyDictionary<string, object?> arguments) => WithGiven(OpReport, ReportFields, arguments);
+
+    /// <summary>A drawing in a plan view or its removal; <paramref name="preview"/> only tells what would change.</summary>
+    public static string DrawRequest(IReadOnlyDictionary<string, object?> arguments, bool preview)
+    {
+        var request = JObject.Parse(WithGiven(OpDraw, DrawFields, arguments));
+        if (preview) request["preview"] = true;
+        return request.ToString(Formatting.None);
+    }
 
     private static string WithGiven(string operation, string[] fields, IReadOnlyDictionary<string, object?> arguments)
     {
@@ -163,6 +182,13 @@ public static class LightCalcsProtocol
             warnings.Add("The results of these areas are now outdated: " + string.Join("; ", outdated.Select(a => a.ToString())) + ". Tell the user; calculate them again only if asked.");
         if (data["results"]?.Type == JTokenType.String && (string?)data["results"] == "Outdated")
             warnings.Add("These results are outdated: the area changed or was calculated again after them. Do not present them as current.");
+        if (data["areas"] is JArray reported && data["report"]?.Type == JTokenType.Boolean)
+        {
+            var old = reported.OfType<JObject>().Where(a => (string?)a["results"] == "Outdated").Select(a => a["name"] + " (" + a["mode"] + ")").ToArray();
+            if (old.Length > 0) warnings.Add("Outdated results in the report, without verdicts: " + string.Join("; ", old) + ". Tell the user; calculate them again and write a new report if they want.");
+        }
+        if (data["notes"] is JArray notes && data["viewId"] != null)
+            warnings.AddRange(notes.Select(n => n.ToString()));
         if (data["trial"]?.Type == JTokenType.Boolean && (bool)data["trial"]! && data["layouts"] is JArray { Count: > 0 })
             warnings.Add("These layouts are calculated, not placed: nothing is in the model. Show the user the ones that pass and let them choose before placing one.");
         if (data["unloadedLinks"]?.Type == JTokenType.Integer && (int)data["unloadedLinks"]! > 0)

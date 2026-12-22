@@ -67,6 +67,20 @@ public class LightCalcsProtocolTests
         Assert.Empty(Protocol.Warnings(JObject.Parse("{\"trial\":true,\"state\":\"canceled\",\"layouts\":[]}")));
     }
 
+    [Fact]
+    public void ReportAndDrawing_CarryOnlyWhatWasGiven_AndWarnOfOutdatedResults()
+    {
+        var args = new Dictionary<string, object?> { ["areas"] = new[] { "T1" }, ["mode"] = null, ["path"] = "", ["csv"] = false, ["document"] = "Test" };
+        Assert.Equal("{\"operation\":\"report\",\"areas\":[\"T1\"],\"csv\":false}", Protocol.ReportRequest(args));
+        args = new Dictionary<string, object?> { ["area"] = "T1", ["view"] = "Plan", ["zonesOnly"] = false, ["planId"] = "p" };
+        Assert.Equal("{\"operation\":\"draw\",\"area\":\"T1\",\"view\":\"Plan\",\"zonesOnly\":false}", Protocol.DrawRequest(args, false));
+        Assert.EndsWith("\"preview\":true}", Protocol.DrawRequest(args, true));
+        Assert.Contains("needs 5", Protocol.CheckApiVersion(4, Protocol.OutputApiVersion));
+        Assert.Contains("T2 (Normal)", Assert.Single(Protocol.Warnings(JObject.Parse(
+            "{\"report\":true,\"areas\":[{\"name\":\"T1\",\"mode\":\"Normal\",\"results\":\"Current\"},{\"name\":\"T2\",\"mode\":\"Normal\",\"results\":\"Outdated\"}]}"))));
+        Assert.Equal("Another level.", Assert.Single(Protocol.Warnings(JObject.Parse("{\"viewId\":1,\"notes\":[\"Another level.\"]}"))));
+    }
+
     [Theory]
     [InlineData("{\"ok\":true,\"status\":\"done\",\"message\":\"2 room(s).\"}", "2 room(s).", null)]
     [InlineData("{\"ok\":false,\"status\":\"refused\",\"message\":\"There is no level 'x'.\"}", "There is no level 'x'.", "validation_failed")]

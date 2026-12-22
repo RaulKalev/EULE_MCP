@@ -195,9 +195,9 @@ internal sealed partial class RevitMcpTools
     }
 
     [McpServerTool(Name = "revit_lightcalcs_job"),
-     Description("State of a LightCalcs calculation (revit_lightcalcs_run) or trial of layouts (revit_lightcalcs_try_layout, whose layouts it returns when completed): running (progressPercent), canceling, completed, canceled or failed, with warnings and savedInArea. waitSeconds (max 25) holds the call until it ends, so call it once per wait instead of polling. cancel=true stops it. While the plugin's window is open the results wait; calling this after the user closed it saves them in the area. Then read a run's values with revit_lightcalcs_get_results.")]
+     Description("State of a LightCalcs calculation (revit_lightcalcs_run), trial of layouts (revit_lightcalcs_try_layout, whose layouts it returns when completed) or report (revit_lightcalcs_report): running (progressPercent), canceling, completed, canceled or failed, with warnings and savedInArea. waitSeconds (max 25) holds the call until it ends, so call it once per wait instead of polling. cancel=true stops it. While the plugin's window is open the results wait; calling this after the user closed it saves them in the area. Then read a run's values with revit_lightcalcs_get_results.")]
     public async Task<string> LightCalcsJob(
-        [Description("The jobId from revit_lightcalcs_run or revit_lightcalcs_try_layout. Default: the last one started in this Revit session.")] string? jobId = null,
+        [Description("The jobId from revit_lightcalcs_run, revit_lightcalcs_try_layout or revit_lightcalcs_report. Default: the last one started in this Revit session.")] string? jobId = null,
         [Description("Stop the calculation. The area keeps the results it had.")] bool cancel = false,
         [Description("Hold the call up to this many seconds (max 25) until the calculation ends.")] int waitSeconds = 0,
         [Description(DocumentArgDescription)] string? document = null,
@@ -240,4 +240,79 @@ internal sealed partial class RevitMcpTools
         };
         return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_get_results", args, cancellationToken));
     }
+
+    [McpServerTool(Name = "revit_lightcalcs_report"),
+     Description("Writes the lighting calculation report (valgusarvutuse aruanne, raport, PDF) of LightCalcs areas that are already calculated: the same PDF the plugin's report dialog saves. Answers at once with a jobId and the path; follow it with revit_lightcalcs_job waitSeconds=25 until completed. What you do not give is as in the plugin's report dialog, whose settings do not change. Tell the user the path, areasLeftOut, any Outdated areas and emptyProjectFields (project details missing from the cover, which the user fills in the plugin's report dialog). An existing file is refused unless the user agreed to overwrite it. Changes nothing in the model.")]
+    public async Task<string> LightCalcsReport(
+        [Description("Ids or names of the areas from revit_lightcalcs_status. Default: those ticked in the plugin's report dialog (all calculated ones unless the user unticked some).")] string[]? areas = null,
+        [Description("With areas: Emergency or Normal, to report only that lighting. Default: both, as far as calculated.")] string? mode = null,
+        [Description("Full path of the .pdf, or an existing folder, on the user's computer. Default: the folder of the last report, else the model's folder, with the plugin's file name.")] string? path = null,
+        [Description("English or Estonian. Default: the report dialog's.")] string? language = null,
+        [Description("Also write the room summary and the grid values as CSV files beside the PDF.")] bool csv = false,
+        [Description("true only when the user agreed to replace the existing file at path.")] bool overwrite = false,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["areas"] = areas,
+            ["mode"] = mode,
+            ["path"] = path,
+            ["language"] = language,
+            ["csv"] = csv,
+            ["overwrite"] = overwrite,
+            ["document"] = document ?? string.Empty
+        };
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_report", args, cancellationToken));
+    }
+
+    private const string LightCalcsDrawAreaDescription = "Id or name of the calculated area from revit_lightcalcs_status. Not with remove.";
+    private const string LightCalcsDrawModeDescription = "Emergency or Normal, needed when the area has results of both.";
+    private const string LightCalcsDrawViewDescription = "Id or name of a floor or ceiling plan. Default: the active view.";
+    private const string LightCalcsDrawQuantityDescription = "Illuminance (lx, default) or Ugr (Normal lighting only).";
+    private const string LightCalcsDrawZonesDescription = "Emergency only: draw just the zones with their verdicts, without the coloured squares.";
+    private const string LightCalcsDrawRemoveDescription = "Instead of drawing: remove everything LightCalcs drew in the view.";
+
+    [McpServerTool(Name = "revit_lightcalcs_preview_draw", ReadOnly = true),
+     Description("Previews revit_lightcalcs_draw WITHOUT changing anything: the view and its level, the number of coloured regions, what each colour means (lx), the zones with verdicts, whether the results are Current or Outdated, and replacedElements (an earlier LightCalcs drawing in the view that would go). With remove=true: how many elements would be removed. Show the user the view and the warnings before drawing.")]
+    public async Task<string> LightCalcsPreviewDraw(
+        [Description(LightCalcsDrawAreaDescription)] string? area = null,
+        [Description(LightCalcsDrawModeDescription)] string? mode = null,
+        [Description(LightCalcsDrawViewDescription)] string? view = null,
+        [Description(LightCalcsDrawQuantityDescription)] string? quantity = null,
+        [Description(LightCalcsDrawZonesDescription)] bool zonesOnly = false,
+        [Description(LightCalcsDrawRemoveDescription)] bool remove = false,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = LightCalcsDrawArguments(area, mode, view, quantity, zonesOnly, remove, document);
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_preview_draw", args, cancellationToken));
+    }
+
+    [McpServerTool(Name = "revit_lightcalcs_draw", Destructive = true),
+     Description("Draws the results of a calculated LightCalcs area into a plan view (valgustustiheduse joonis vaatele) as the plugin's window does: coloured filled regions with the emergency zones on top, or removes the drawing (remove=true). Requires approval. What LightCalcs drew in that view before is replaced; other elements stay. One Undo step. No legend is drawn: tell the user what the colours mean from colours. Run revit_lightcalcs_preview_draw first.")]
+    public async Task<string> LightCalcsDraw(
+        [Description(LightCalcsDrawAreaDescription)] string? area = null,
+        [Description(LightCalcsDrawModeDescription)] string? mode = null,
+        [Description(LightCalcsDrawViewDescription)] string? view = null,
+        [Description(LightCalcsDrawQuantityDescription)] string? quantity = null,
+        [Description(LightCalcsDrawZonesDescription)] bool zonesOnly = false,
+        [Description(LightCalcsDrawRemoveDescription)] bool remove = false,
+        [Description(DocumentArgDescription)] string? document = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = LightCalcsDrawArguments(area, mode, view, quantity, zonesOnly, remove, document);
+        return FormatResult(await pipeClient.SendAsync("revit_lightcalcs_draw", args, cancellationToken));
+    }
+
+    private static Dictionary<string, object?> LightCalcsDrawArguments(string? area, string? mode, string? view, string? quantity, bool zonesOnly, bool remove, string? document) => new()
+    {
+        ["area"] = area,
+        ["mode"] = mode,
+        ["view"] = view,
+        ["quantity"] = quantity,
+        ["zonesOnly"] = zonesOnly,
+        ["remove"] = remove,
+        ["document"] = document ?? string.Empty
+    };
 }
