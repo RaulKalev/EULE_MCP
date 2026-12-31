@@ -147,7 +147,8 @@ namespace RevitMCP.Addin.Tagging
                 catch (Exception swallowed) { Swallowed.Note(swallowed); }
             }
 
-            try { tag.HasLeader = HasLeader; }
+            // Setting it to true shows every leader, so a tag with several hosts keeps its hidden ones when nothing changes.
+            try { if (tag.HasLeader != HasLeader) tag.HasLeader = HasLeader; }
             catch (Exception swallowed) { Swallowed.Note(swallowed); }
             if (HasLeader)
             {

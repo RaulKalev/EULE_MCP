@@ -531,6 +531,7 @@ public class App : IExternalApplication
             RevitMCP.Addin.Tools.Patterns.PatternToolRegistration.Register(handler); // line and fill patterns (project and family documents)
             RevitMCP.Addin.Tools.AnnotationTypes.AnnotationTypeToolRegistration.Register(handler); // text types and dimension types
             RevitMCP.Addin.Tools.RoomTags.RoomTagToolRegistration.Register(handler); // room, space and area tags
+            RevitMCP.Addin.Tools.TagHosts.TagHostToolRegistration.Register(handler); // Add/Remove Host: one tag on several elements
             RevitMCP.Addin.Tools.DimensionText.DimensionTextToolRegistration.Register(handler); // dimension text overrides
             RevitMCP.Addin.Tools.Families.RenameFamiliesToolRegistration.Register(handler); // family rename (revit_rename entity=families)
             RevitMCP.Addin.Tools.Families.LabelFamilyToolRegistration.Register(handler); // label families (variants of a seed)
