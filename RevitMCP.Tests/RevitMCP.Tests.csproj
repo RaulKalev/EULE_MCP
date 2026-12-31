@@ -22,6 +22,7 @@
     <Compile Include="..\RevitMCP.Addin\Documents\DwgLinkPlanner.cs" Link="Documents\DwgLinkPlanner.cs" />
     <Compile Include="..\RevitMCP.Addin\Tagging\LinkedTagTargetParser.cs" Link="Tagging\LinkedTagTargetParser.cs" />
     <Compile Include="..\RevitMCP.Addin\Tagging\SpatialTagPlanner.cs" Link="Tagging\SpatialTagPlanner.cs" />
+    <Compile Include="..\RevitMCP.Addin\Tagging\TagHostPlanner.cs" Link="Tagging\TagHostPlanner.cs" />
     <!-- Worker document (#101): local file naming and open options (no Revit API) -->
     <Compile Include="..\RevitMCP.Addin\Documents\LocalFileNaming.cs" Link="Documents\LocalFileNaming.cs" />
     <Compile Include="..\RevitMCP.Addin\Documents\OpenOptionsBuilder.cs" Link="Documents\OpenOptionsBuilder.cs" />

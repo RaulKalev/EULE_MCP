@@ -24,6 +24,19 @@ public sealed class OwnershipInfo
 /// <summary>Reads checkout and central status of elements. API thread only; never throws.</summary>
 public static class OwnershipReader
 {
+    /// <summary>Why an element cannot be edited now in a workshared model; null when it can, or when Revit does not say.</summary>
+    public static string? EditBlock(Document doc, ElementId id)
+    {
+        var info = Read(doc, id);
+        if (info.OwnedByOther) return $"borrowed by another user ({info.Owner}); not editable";
+        return info.Central switch
+        {
+            "updatedInCentral" => "updated in central by another user; reload latest first",
+            "deletedInCentral" => "deleted in central",
+            _ => null
+        };
+    }
+
     public static OwnershipInfo Read(Document doc, ElementId id, bool withTooltip = false)
     {
         var info = new OwnershipInfo { Id = id.Value };

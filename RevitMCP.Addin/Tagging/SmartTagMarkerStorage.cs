@@ -60,6 +60,25 @@ namespace RevitMCP.Addin.Tagging
             tag.SetEntity(entity);
         }
 
+        /// <summary>
+        /// Points a managed tag's marker at an element the tag still has, after a host was removed. The rest of the
+        /// marker is kept; a tag without one is left alone.
+        /// </summary>
+        public static void KeepReferencedElement(IndependentTag tag, ElementId fallback)
+        {
+            if (!TryGetMetadata(tag, out var metadata) ||
+                TagDiscoveryService.GetTaggedElementIds(tag).Contains(metadata.ReferencedElementId))
+                return;
+
+            var entity = tag.GetEntity(EnsureSchema());
+            entity.Set(
+                ReferencedElementIdField,
+                fallback == null || fallback == ElementId.InvalidElementId
+                    ? -1L
+                    : fallback.Value);
+            tag.SetEntity(entity);
+        }
+
         public static bool IsManagedTag(IndependentTag tag)
         {
             if (tag == null)
