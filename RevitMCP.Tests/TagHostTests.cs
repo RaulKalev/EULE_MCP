@@ -34,7 +34,7 @@ public class TagHostTests
     [Fact]
     public void EmptyArgumentsChangeNothing()
     {
-        var edit = Edit("{\"tagId\":7,\"addElementIds\":[],\"removeElementIds\":[],\"addLinkedElements\":[],\"removeLinkedElements\":[],\"useSelection\":false,\"leaders\":\"\",\"mergeElbows\":null,\"items\":null}");
+        var edit = Edit("{\"tagId\":7,\"addElementIds\":[],\"removeElementIds\":[],\"addLinkedElements\":[],\"removeLinkedElements\":[],\"useSelection\":false,\"leaders\":\"\",\"leaderEndCondition\":\"\",\"leaderEnds\":null,\"mergeElbows\":null,\"items\":null}");
         Assert.False(edit.HasAnything);
         Assert.Null(edit.Leaders);
         Assert.Null(edit.MergeElbows);
@@ -54,6 +54,12 @@ public class TagHostTests
     [InlineData("{\"tagId\":7,\"addLinkedElements\":[\"900:5\"]}", "addLinkedElements[0]")]
     [InlineData("{\"tagId\":7,\"leaders\":\"some\"}", "not all, one or none")]
     [InlineData("{\"tagId\":7,\"mergeElbows\":\"maybe\"}", "not true or false")]
+    [InlineData("{\"tagId\":7,\"leaderEndCondition\":\"loose\"}", "not Attached or Free")]
+    [InlineData("{\"tagId\":7,\"leaderEnds\":[{\"elementId\":1}]}", "leaderEnds[0] has no xMm")]
+    [InlineData("{\"tagId\":7,\"leaderEnds\":[{\"xMm\":\"left\"}]}", "leaderEnds[0].xMm: 'left' is not a number")]
+    [InlineData("{\"tagId\":7,\"leaderEnds\":[5]}", "leaderEnds[0] is not an object")]
+    [InlineData("{\"tagId\":7,\"leaderEnds\":[{\"linkedElement\":\"900:5\",\"xMm\":1}]}", "linkedElement: '900:5'")]
+    [InlineData("{\"tagId\":7,\"leaderEndCondition\":\"Attached\",\"leaderEnds\":[{\"xMm\":1}]}", "needs free leader ends")]
     [InlineData("{\"tagId\":7,\"addElementIds\":[5],\"removeElementIds\":[5]}", "host:5 is in both")]
     [InlineData("{\"tagId\":7,\"addElementIds\":[7]}", "the tag itself")]
     public void RejectsBadValues(string json, string expected)
@@ -115,6 +121,50 @@ public class TagHostTests
     {
         Assert.Contains("two hosts", TagHostPlanner.Plan(new[] { "host:1" }, Edit("{\"tagId\":7,\"leaders\":\"one\"}")).Error);
         Assert.Null(TagHostPlanner.Plan(new[] { "host:1" }, Edit("{\"tagId\":7,\"leaders\":\"one\",\"addElementIds\":[2]}")).Error);
+    }
+
+    [Fact]
+    public void LeaderEndsAreFreeAndNameTheirHost()
+    {
+        var edit = Edit("{\"tagId\":7,\"leaderEnds\":[{\"elementId\":1,\"xMm\":1200.5,\"yMm\":-30},{\"linkedElement\":\"link:9:5\",\"zMm\":0}]}");
+        Assert.Equal("free", edit.LeaderEndCondition);
+        Assert.Equal(1200.5, edit.LeaderEnds[0].XMm);
+        Assert.Equal(-30, edit.LeaderEnds[0].YMm);
+        Assert.Null(edit.LeaderEnds[0].ZMm);
+        Assert.Equal(0, edit.LeaderEnds[1].ZMm);
+
+        var plan = TagHostPlanner.Plan(new[] { "host:1", "link:9:5" }, edit);
+        Assert.Null(plan.Error);
+        Assert.Equal(new[] { "host:1", "link:9:5" }, plan.LeaderEnds.Select(e => e.Key));
+        Assert.Contains("link:9:5, which is not a host", TagHostPlanner.Plan(new[] { "host:1" }, edit).Error);
+    }
+
+    [Fact]
+    public void LeaderEndWithoutAnElementNeedsOneHost()
+    {
+        var edit = Edit("{\"tagId\":7,\"leaderEnds\":[{\"xMm\":10}]}");
+        Assert.Equal("host:1", Assert.Single(TagHostPlanner.Plan(new[] { "host:1" }, edit).LeaderEnds).Key);
+        Assert.Contains("2 hosts", TagHostPlanner.Plan(new[] { "host:1", "host:2" }, edit).Error);
+
+        // A host added in the same call can get its end, one taken off cannot.
+        edit = Edit("{\"tagId\":7,\"addElementIds\":[2],\"removeElementIds\":[1],\"leaderEnds\":[{\"elementId\":2,\"xMm\":10}]}");
+        Assert.Null(TagHostPlanner.Plan(new[] { "host:1" }, edit).Error);
+        edit = Edit("{\"tagId\":7,\"addElementIds\":[2],\"removeElementIds\":[1],\"leaderEnds\":[{\"elementId\":1,\"xMm\":10}]}");
+        Assert.Contains("host:1, which is not a host", TagHostPlanner.Plan(new[] { "host:1" }, edit).Error);
+    }
+
+    [Fact]
+    public void SeveralTagsTakeLeaderSettingsOnly()
+    {
+        var edits = TagHostPlanner.ForTags(Edit("{\"leaders\":\"all\",\"leaderEndCondition\":\"Free\"}"), new long[] { 7, 8 }, out var error);
+        Assert.Null(error);
+        Assert.Equal(new long[] { 7, 8 }, edits!.Select(e => e.TagId));
+        Assert.All(edits, e => Assert.Equal("free", e.LeaderEndCondition));
+
+        Assert.Null(TagHostPlanner.ForTags(Edit("{\"addElementIds\":[1]}"), new long[] { 7, 8 }, out error));
+        Assert.Contains("belong to one tag", error);
+        Assert.Null(TagHostPlanner.ForTags(Edit("{\"leaderEnds\":[{\"xMm\":1}]}"), new long[] { 7, 8 }, out error));
+        Assert.Contains("belong to one tag", error);
     }
 
     [Fact]

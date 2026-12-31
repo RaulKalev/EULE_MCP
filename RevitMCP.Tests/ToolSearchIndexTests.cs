@@ -64,6 +64,7 @@ public class ToolSearchIndexTests
     [InlineData("revit delete elements", "revit_delete")]
     [InlineData("add host to tag", "revit_set_tag_hosts")]
     [InlineData("one tag for several elements", "revit_set_tag_hosts")]
+    [InlineData("tag leader free end", "revit_set_tag_hosts")]
     public void IntentFindsTheTool_InTheTopThree(string query, string expected) =>
         Assert.Contains(expected, Top(query));
 

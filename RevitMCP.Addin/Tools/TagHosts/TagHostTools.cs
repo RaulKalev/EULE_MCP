@@ -29,7 +29,7 @@ public sealed class PreviewSetTagHostsTool : IRevitMcpTool
     public string Description =>
         "Previews revit_set_tag_hosts, with the same arguments. Has Revit make the change and rolls it back, so a host " +
         "Revit refuses is known beforehand. Per tag: its hosts now, the hosts added and removed, the tag text before and " +
-        "after, and the problems. With only tagId it lists the tag's hosts and leader settings.";
+        "after, and the problems. With only tags given it lists their hosts, leader settings and free leader ends (model mm).";
 
     public ToolPermission Permission => ToolPermission.ReadOnly;
     public ToolCategory Category => ToolCategory.Documentation;
@@ -38,7 +38,7 @@ public sealed class PreviewSetTagHostsTool : IRevitMcpTool
         => Task.FromResult(TagHostExecutor.Execute(uiapp, request, TagHostRun.Preview, cancellationToken));
 }
 
-/// <summary>revit_set_tag_hosts: Revit's Add/Remove Host, one tag pointing at several elements.</summary>
+/// <summary>revit_set_tag_hosts: Revit's Add/Remove Host, one tag pointing at several elements, and the tag's leaders.</summary>
 public sealed class SetTagHostsTool : IRevitMcpTool, IApprovalSummaryTool
 {
     public const string ToolName = "revit_set_tag_hosts";
@@ -46,11 +46,13 @@ public sealed class SetTagHostsTool : IRevitMcpTool, IApprovalSummaryTool
 
     public string Description =>
         "Adds hosts to existing tags or removes them (Revit's Add/Remove Host), so that one tag points at several " +
-        "elements, each with its own leader. tagId with addElementIds / removeElementIds, and addLinkedElements / " +
+        "elements, each with its own leader, and sets the leaders of any tag. tagId with addElementIds / removeElementIds, and addLinkedElements / " +
         "removeLinkedElements (\"link:<instance>:<id>\") for elements of a linked model; useSelection=true adds the " +
         "selected elements to the selected tag; items=[{tagId, addElementIds?, removeElementIds?, addLinkedElements?, " +
-        "removeLinkedElements?, leaders?, mergeElbows?}] edits several tags. leaders all | one | none and mergeElbows set " +
-        "how the leaders are shown (left out: kept). A tag by category takes hosts of its own category. Each tag is " +
+        "removeLinkedElements?, leaders?, leaderEndCondition?, leaderEnds?, mergeElbows?}] edits several tags. leaders " +
+        "all | one | none, leaderEndCondition Attached | Free and mergeElbows set the leaders (left out: kept), also of " +
+        "several tags at once with tagIds or selected tags. leaderEnds=[{elementId? | linkedElement?, xMm?, yMm?, zMm?}] " +
+        "puts free leader ends at model points. A tag by category takes hosts of its own category. Each tag is " +
         "all or nothing: when Revit refuses one host, that tag is left as it was and the host is named. A tag keeps at " +
         "least one host. Requires approval; one transaction, one undo. Run revit_preview_set_tag_hosts first.";
 
@@ -79,6 +81,7 @@ internal enum TagHostRun
 internal static class TagHostExecutor
 {
     private const int MaxListedHosts = 100;
+    private const double FeetToMm = 304.8;
 
     private sealed class TagWork
     {
@@ -98,7 +101,7 @@ internal static class TagHostExecutor
         public string? TextAfter;
         public object? LeadersAfter;
 
-        public bool Changes => Plan.ToAdd.Count > 0 || Plan.ToRemove.Count > 0 || Edit.Leaders != null || Edit.MergeElbows != null;
+        public bool Changes => Plan.ToAdd.Count > 0 || Plan.ToRemove.Count > 0 || Edit.ChangesLeaders;
         public bool Ready => Tag != null && Problems.Count == 0 && Changes;
     }
 
@@ -128,7 +131,7 @@ internal static class TagHostExecutor
         var work = edits.Select(edit => Prepare(doc, edit, links, cancellationToken)).ToList();
         var listOnly = edits.All(e => !e.HasAnything);
         if (listOnly && run != TagHostRun.Preview)
-            return Fail(request, "Nothing to change: give addElementIds, removeElementIds, addLinkedElements, removeLinkedElements, leaders, mergeElbows, useSelection or items.", warnings);
+            return Fail(request, "Nothing to change: give addElementIds, removeElementIds, addLinkedElements, removeLinkedElements, leaders, leaderEndCondition, leaderEnds, mergeElbows, useSelection or items.", warnings);
 
         var ready = work.Where(w => w.Ready).ToList();
         if (run == TagHostRun.Summary)
@@ -138,7 +141,7 @@ internal static class TagHostExecutor
         {
             sw.Stop();
             var found = work.Count(w => w.Tag != null);
-            return Result(request, found > 0, $"Listed the hosts of {found} tag(s); give hosts to add or remove to plan a change.", doc, work, run, null, warnings, null, sw.ElapsedMilliseconds);
+            return Result(request, found > 0, $"Listed the hosts and leaders of {found} tag(s); give hosts or leader settings to plan a change.", doc, work, run, null, warnings, null, sw.ElapsedMilliseconds);
         }
 
         string? trialNote = null;
@@ -181,7 +184,12 @@ internal static class TagHostExecutor
         var removed = good.Sum(w => w.Plan.ToRemove.Count);
         var first = work.FirstOrDefault(w => w.Problems.Count > 0);
         var why = first == null ? string.Empty : $"tag {first.TagId}: {first.Problems[0].Host} {first.Problems[0].Reason}".Replace(":  ", ": ").TrimEnd('.');
-        var message = $"{(run == TagHostRun.Preview ? "Preview: would change" : "Changed")} {good.Count} tag(s): {added} host(s) added, {removed} removed" +
+        var what = string.Join(", ", new[]
+        {
+            added + removed > 0 ? $"{added} host(s) added, {removed} removed" : null,
+            good.Any(w => w.Edit.ChangesLeaders) ? "leaders set" : null
+        }.Where(p => p != null));
+        var message = $"{(run == TagHostRun.Preview ? "Preview: would change" : "Changed")} {good.Count} tag(s){(what.Length > 0 ? $": {what}" : string.Empty)}" +
                       $"{(unchanged > 0 ? $"; {unchanged} tag(s) already as asked" : string.Empty)}" +
                       $"{(blocked > 0 ? $"; {blocked} tag(s) left as they were, {why}" : string.Empty)}.";
         return Result(request, good.Count > 0 || blocked == 0, message, doc, work, run, trialNote, warnings, diagnostics, sw.ElapsedMilliseconds);
@@ -192,11 +200,12 @@ internal static class TagHostExecutor
     private static List<TagHostEdit>? ReadEdits(
         UIDocument? uidoc, Document doc, Dictionary<string, object?> args, bool useSelection, List<string> warnings, out string? error)
     {
+        var tagIds = ToolArguments.GetLongArray(args, "tagIds").Where(id => id > 0).ToList();
         if (args.TryGetValue("items", out var items) && HasItems(items))
         {
-            if (useSelection || ToolArguments.GetLong(args, "tagId") > 0)
+            if (useSelection || tagIds.Count > 0 || ToolArguments.GetLong(args, "tagId") > 0)
             {
-                error = "Give items, or tagId / useSelection, not both.";
+                error = "Give items, or tagId / tagIds / useSelection, not both.";
                 return null;
             }
             return TagHostPlanner.ParseItems(items, out error);
@@ -204,12 +213,16 @@ internal static class TagHostExecutor
 
         var edit = TagHostPlanner.ParseEdit(args, string.Empty, out error);
         if (edit == null) return null;
-        if (useSelection && !AddSelection(uidoc!, doc, edit, warnings, out error)) return null;
-        if (edit.TagId <= 0)
+        if (edit.TagId > 0) tagIds.Insert(0, edit.TagId);
+        if (useSelection) AddSelection(uidoc!, doc, edit, tagIds, warnings);
+        tagIds = tagIds.Distinct().ToList();
+        if (tagIds.Count == 0)
         {
-            error = "Give tagId, items, or useSelection=true with a tag selected.";
+            error = "Give tagId, tagIds, items, or useSelection=true with a tag selected.";
             return null;
         }
+        if (tagIds.Count > 1) return TagHostPlanner.ForTags(edit, tagIds, out error);
+        edit.TagId = tagIds[0];
         return new List<TagHostEdit> { edit };
     }
 
@@ -222,10 +235,9 @@ internal static class TagHostExecutor
         _ => true
     };
 
-    /// <summary>The selected tag (unless tagId names one) and the selected elements, also those Tab-selected in a link.</summary>
-    private static bool AddSelection(UIDocument uidoc, Document doc, TagHostEdit edit, List<string> warnings, out string? error)
+    /// <summary>The selected tags (unless the call names them) and the selected elements, also those Tab-selected in a link.</summary>
+    private static void AddSelection(UIDocument uidoc, Document doc, TagHostEdit edit, List<long> tagIds, List<string> warnings)
     {
-        error = null;
         var tags = new List<long>();
         var hosts = new List<string>();
         foreach (var id in uidoc.Selection.GetElementIds())
@@ -246,28 +258,12 @@ internal static class TagHostExecutor
         }
         catch (Exception swallowed) { Swallowed.Note(swallowed); } // Revit gives no linked references for this selection.
 
-        if (edit.TagId <= 0)
-        {
-            if (tags.Count != 1)
-            {
-                error = tags.Count == 0
-                    ? "The selection has no tag: select the tag together with the elements, or give tagId."
-                    : $"The selection has {tags.Count} tags: select one, or give tagId.";
-                return false;
-            }
-            edit.TagId = tags[0];
-        }
-        else if (tags.Any(t => t != edit.TagId))
-            warnings.Add("Other selected tags were ignored: tagId names the tag to change.");
+        if (tagIds.Count == 0) tagIds.AddRange(tags);
+        else if (tags.Any(t => !tagIds.Contains(t)))
+            warnings.Add("Other selected tags were ignored: the call names the tags to change.");
 
         foreach (var key in hosts.Distinct().Where(k => !edit.Add.Contains(k) && !edit.Remove.Contains(k)))
             edit.Add.Add(key);
-        if (!edit.HasAnything)
-        {
-            error = "The selection has only the tag: select the elements to add with it.";
-            return false;
-        }
-        return true;
     }
 
     // ── Plan ─────────────────────────────────────────────────────────────────
@@ -308,9 +304,12 @@ internal static class TagHostExecutor
         if (doc.IsWorkshared && OwnershipReader.EditBlock(doc, tag.Id) is { } block) work.Problems.Add((null, block));
         if (tag.GroupId != ElementId.InvalidElementId)
             work.Problems.Add((null, "the tag is in a group: change it in Revit's group edit mode"));
+        var showsLeaders = edit.Leaders != null ? edit.Leaders != TagHostPlanner.LeadersNone : tag.HasLeader;
+        if (edit.LeaderEndCondition != null && !showsLeaders)
+            work.Problems.Add((null, "the tag shows no leader, so it has no leader end: pass leaders=all as well"));
         if (work.Plan.ToAdd.Count == 0) return work;
 
-        if (edit.Leaders == null && !tag.HasLeader)
+        if (edit.Leaders == null && !showsLeaders)
             work.Notes.Add("the tag shows no leaders, so nothing points at the added hosts: leaders=all draws one to each");
         if (tag.MultiReferenceAnnotationId != ElementId.InvalidElementId)
             work.Problems.Add((null, "the tag belongs to a multi-reference annotation, which sets its hosts"));
@@ -472,8 +471,46 @@ internal static class TagHostExecutor
                 TagHostPlanner.LeadersNone => LeadersPresentationMode.HideAll,
                 _ => LeadersPresentationMode.ShowAll
             };
+        ApplyLeaderEnds(work);
+        if (work.Problems.Count > 0) return;
         if (work.Edit.MergeElbows is { } merge && tag.MergeElbows != merge) tag.MergeElbows = merge;
         if (work.Plan.ToRemove.Count > 0) SmartTagMarkerStorage.KeepReferencedElement(tag, FirstHostElement(hosts));
+    }
+
+    /// <summary>Attached or free leader ends, then the points of the free ones.</summary>
+    private static void ApplyLeaderEnds(TagWork work)
+    {
+        if (work.Edit.LeaderEndCondition == null) return;
+        var tag = work.Tag!;
+        var condition = work.Edit.LeaderEndCondition == TagHostPlanner.EndFree ? LeaderEndCondition.Free : LeaderEndCondition.Attached;
+        if (tag.LeaderEndCondition != condition)
+        {
+            if (!tag.CanLeaderEndConditionBeAssigned(condition))
+            {
+                work.Problems.Add((null, $"Revit does not let this tag have {condition} leader ends"));
+                return;
+            }
+            tag.LeaderEndCondition = condition;
+        }
+        if (work.Plan.LeaderEnds.Count == 0) return;
+
+        // Revit gives the new ends, whose left-out coordinates are kept, only after a regeneration.
+        tag.Document.Regenerate();
+        var references = tag.GetTaggedReferences();
+        foreach (var pair in work.Plan.LeaderEnds)
+        {
+            var reference = references.First(r => KeyOf(r) == pair.Key);
+            var now = LeaderEnd(tag, reference) ?? tag.TagHeadPosition;
+            var to = new XYZ(
+                pair.Value.XMm / FeetToMm ?? now.X,
+                pair.Value.YMm / FeetToMm ?? now.Y,
+                pair.Value.ZMm / FeetToMm ?? now.Z);
+            try { tag.SetLeaderEnd(reference, to); }
+            catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+            {
+                work.Problems.Add((pair.Key, $"its leader end cannot be set: {ex.Message}"));
+            }
+        }
     }
 
     /// <summary>Revit's message does not name the cause; a category that differs from the tag's other hosts is the usual one.</summary>
@@ -509,15 +546,35 @@ internal static class TagHostExecutor
         catch (Exception) { return null; }
     }
 
+    /// <summary>The free end of the leader to one host; null when it has none (attached, or not shown).</summary>
+    private static XYZ? LeaderEnd(IndependentTag tag, Reference reference)
+    {
+        try { return tag.GetLeaderEnd(reference); }
+        catch (Autodesk.Revit.Exceptions.ApplicationException) { return null; }
+    }
+
     private static object? Leaders(IndependentTag tag)
     {
         try
         {
+            var ends = !tag.HasLeader || tag.LeaderEndCondition != LeaderEndCondition.Free
+                ? null
+                : tag.GetTaggedReferences().Take(MaxListedHosts)
+                    .Select(r => (Key: KeyOf(r), End: LeaderEnd(tag, r)))
+                    .Where(e => e.End != null)
+                    .Select(e => new
+                    {
+                        host = e.Key,
+                        xMm = Math.Round(e.End!.X * FeetToMm, 1),
+                        yMm = Math.Round(e.End.Y * FeetToMm, 1),
+                        zMm = Math.Round(e.End.Z * FeetToMm, 1)
+                    }).ToList();
             return new
             {
                 hasLeader = tag.HasLeader,
                 presentation = tag.LeadersPresentationMode.ToString(),
-                endCondition = tag.LeaderEndCondition.ToString(),
+                leaderEndCondition = tag.LeaderEndCondition.ToString(),
+                leaderEnds = ends,
                 mergeElbows = tag.MergeElbows
             };
         }
@@ -534,13 +591,26 @@ internal static class TagHostExecutor
         var removed = ready.Sum(w => w.Plan.ToRemove.Count);
         if (added > 0) parts.Add($"add {added} host(s)");
         if (removed > 0) parts.Add($"remove {removed} host(s)");
-        if (ready.Any(w => w.Edit.Leaders != null || w.Edit.MergeElbows != null)) parts.Add("set how leaders are shown");
+        if (ready.Any(w => w.Edit.ChangesLeaders)) parts.Add(LeaderSummary(ready.Select(w => w.Edit).ToList()));
         var first = ready[0];
         var where = ready.Count == 1
             ? $"tag {first.TagId}{(string.IsNullOrEmpty(first.TextBefore) ? string.Empty : $" '{first.TextBefore}'")} in view '{first.View?.Name}'"
             : $"{ready.Count} tags";
         var text = $"{string.Join(", ", parts)}: {where}{(ready.Count < total ? $" ({total - ready.Count} other tag(s) stay as they are)" : string.Empty)}.";
         return char.ToUpperInvariant(text[0]) + text.Substring(1);
+    }
+
+    /// <summary>"set leaders (all shown, free ends)", with the settings every edited tag gets.</summary>
+    private static string LeaderSummary(List<TagHostEdit> edits)
+    {
+        string? Same(Func<TagHostEdit, string?> read) => edits.Select(read).Distinct().Count() == 1 ? read(edits[0]) : null;
+        var details = new[]
+        {
+            Same(e => e.Leaders) is { } shown ? $"{shown} shown" : null,
+            Same(e => e.LeaderEndCondition) is { } end ? $"{end} ends" : null,
+            Same(e => e.MergeElbows?.ToString()) is { } merged ? merged == bool.TrueString ? "elbows merged" : "elbows not merged" : null
+        }.Where(d => d != null).ToList();
+        return details.Count > 0 ? $"set leaders ({string.Join(", ", details)})" : "set leaders";
     }
 
     private static McpToolResult Result(
